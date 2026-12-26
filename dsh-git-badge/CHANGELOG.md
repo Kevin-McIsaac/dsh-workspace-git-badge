@@ -19,6 +19,10 @@ npm. 0.6.0 is the first release recorded here.
   action; a missing remote or GitHub login stays a hint. `/gh setup` guides
   each fix and asks before it changes anything. The new setup text is
   available in English and Chinese.
+- **Click-to-act next step and a bilingual badge.** The next step is a button
+  in both hover cards. It sends the `/gh` action to the agent as a message and
+  shows sending, sent, running, finished, or failed. All badge labels and
+  explanations now follow the DSH language in English and Chinese.
 
 ## [0.24.0] - 2026-12-26
 

@@ -254,7 +254,14 @@ the checkout and the pull request rides upstream's own
   the `/gh setup` safety rules. In a session whose folder is not a repository,
   confirm the chip says `set up git` and the hover card names the issue. The
   `/gh setup` live proof needs a real agent turn and a user who answers yes.
-  Localization covers the new setup strings; other badge text remains English.
+  Badge text follows the DSH locale in English and Chinese; the Settings page
+  remains English.
+- **Click-to-act or badge locale changed** → the suite covers the sender (a fake
+  prompt records `/gh <args>`), the send-state mapping, and every server action
+  key in both language tables. The live proof needs a click in a hover card with
+  the sessions service present: the transcript shows `/gh <args>` and the card
+  shows the send state. To check Chinese, set the DSH language and reopen the
+  card.
 - **Worktree selection changed** → the suite covers the parser, the
   working-directory projection, the same-checkout and subdirectory cases, the
   watcher a follow needs, and the route's session/workspace split. The live proof

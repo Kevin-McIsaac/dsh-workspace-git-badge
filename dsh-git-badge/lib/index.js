@@ -892,7 +892,7 @@ function nextStepRules(info) {
 	// `severity` is the ONE colour role every surface paints the icon with:
 	// error | warn | success | business. The client holds no token-to-colour map,
 	// so the chip and the row cannot disagree about how loud a state is.
-	const add = (cat, args, why, what, command, token, severity) => rules.push({ cat, args, why, what, command, token, severity });
+	const add = (cat, args, why, what, command, token, severity, i18n) => rules.push({ cat, args, why, what, command, token, severity, ...(i18n ?? {}) });
 
 	if (blockingSetup !== null) {
 		add("setup", "setup", setupIssueReason(blockingSetup), "finish the git setup", void 0, "setup", setupSeverity(blockingSetup));
@@ -907,15 +907,35 @@ function nextStepRules(info) {
 			`resume the paused ${op}`,
 			OPERATION_NEXT[op],
 			"resume",
-			"error");
+			"error",
+			{
+				whyKey: unmerged > 0
+					? (unmerged === 1 ? "action.why.operation-unmerged.one" : "action.why.operation-unmerged.other")
+					: "action.why.operation-paused",
+				whyParams: unmerged > 0 ? { n: unmerged, op } : { op },
+				whatKey: "action.what.operation-resume",
+				whatParams: { op }
+			});
 	}
 	if (unmerged > 0) {
-		add("unmerged", "next", `${unmerged} unmerged file${plural(unmerged)} to resolve`, "resolve the unmerged files (with you)", "git status", "resolve", "error");
+		add("unmerged", "next", `${unmerged} unmerged file${plural(unmerged)} to resolve`, "resolve the unmerged files (with you)", "git status", "resolve", "error", {
+			whyKey: unmerged === 1 ? "action.why.unmerged.one" : "action.why.unmerged.other",
+			whyParams: { n: unmerged },
+			whatKey: "action.what.unmerged"
+		});
 	}
 	if (behind > 0 && ahead > 0) {
-		add("sync", "sync", `${ahead} ahead, ${behind} behind — diverged`, "rebase your commits onto upstream and push (asks before any force)", void 0, "sync", "business");
+		add("sync", "sync", `${ahead} ahead, ${behind} behind — diverged`, "rebase your commits onto upstream and push (asks before any force)", void 0, "sync", "business", {
+			whyKey: "action.why.sync-diverged",
+			whyParams: { ahead, behind },
+			whatKey: "action.what.sync"
+		});
 	} else if (behind > 0) {
-		add("sync", "pull", `${behind} behind ${info.upstream ?? "upstream"}`, "update this branch from upstream", "git pull --ff-only", "pull", "business");
+		add("sync", "pull", `${behind} behind ${info.upstream ?? "upstream"}`, "update this branch from upstream", "git pull --ff-only", "pull", "business", {
+			whyKey: "action.why.behind",
+			whyParams: { n: behind, upstream: info.upstream ?? "upstream" },
+			whatKey: "action.what.pull"
+		});
 	}
 	// The upstream is `<remote>/<branch>`. A branch created from `origin/main`
 	// tracks origin/main, and a bare `git push` is refused there under the default
@@ -928,11 +948,24 @@ function nextStepRules(info) {
 	const upstreamNamesOtherBranch = typeof info.branch === "string" && info.branch !== ""
 		&& upstreamBranch !== void 0 && upstreamBranch !== info.branch;
 	if (info.upstream === void 0 && dirty > 0) {
-		add("publish", "push", "no upstream configured", `publish ${info.branch} for the first time`, `git push -u origin ${info.branch}`, "push", "business");
+		add("publish", "push", "no upstream configured", `publish ${info.branch} for the first time`, `git push -u origin ${info.branch}`, "push", "business", {
+			whyKey: "action.why.no-upstream",
+			whatKey: "action.what.publish-first",
+			whatParams: { branch: info.branch }
+		});
 	} else if (ahead > 0 && upstreamNamesOtherBranch) {
-		add("publish", "push", `${ahead} ahead of ${info.upstream} (tracks a different branch)`, `publish ${info.branch} under its own name and set its upstream`, `git push -u ${upstreamRemote} ${info.branch}`, "push", "business");
+		add("publish", "push", `${ahead} ahead of ${info.upstream} (tracks a different branch)`, `publish ${info.branch} under its own name and set its upstream`, `git push -u ${upstreamRemote} ${info.branch}`, "push", "business", {
+			whyKey: "action.why.publish-other",
+			whyParams: { n: ahead, upstream: info.upstream },
+			whatKey: "action.what.publish-own",
+			whatParams: { branch: info.branch }
+		});
 	} else if (ahead > 0) {
-		add("publish", "push", `${ahead} ahead of ${info.upstream ?? "upstream"}`, "push local commits to the remote", "git push", "push", "business");
+		add("publish", "push", `${ahead} ahead of ${info.upstream ?? "upstream"}`, "push local commits to the remote", "git push", "push", "business", {
+			whyKey: "action.why.ahead",
+			whyParams: { n: ahead, upstream: info.upstream ?? "upstream" },
+			whatKey: "action.what.push"
+		});
 	}
 	const pr = info.pr === void 0 || info.pr === null ? void 0 : info.pr;
 	const hasPr = pr !== void 0 && pr.number !== void 0;
@@ -943,19 +976,44 @@ function nextStepRules(info) {
 	// else, so a row-only rule can sit above the first picker-eligible one.
 	if (openPr) {
 		if (pr.mergeState === "DIRTY") {
-			add("conflict", null, `pull request ${pr.number} conflicts with its base`, `resolve the conflict on pull request ${pr.number}`, void 0, "resolve", "error");
+			add("conflict", null, `pull request ${pr.number} conflicts with its base`, `resolve the conflict on pull request ${pr.number}`, void 0, "resolve", "error", {
+				whyKey: "action.why.pr-conflict",
+				whyParams: { n: pr.number },
+				whatKey: "action.what.pr-conflict",
+				whatParams: { n: pr.number }
+			});
 		}
 		if (pr.review === "CHANGES_REQUESTED") {
-			add("review", null, `changes requested on pull request ${pr.number}`, `address the review on pull request ${pr.number}`, void 0, "review", "warn");
+			add("review", null, `changes requested on pull request ${pr.number}`, `address the review on pull request ${pr.number}`, void 0, "review", "warn", {
+				whyKey: "action.why.pr-changes",
+				whyParams: { n: pr.number },
+				whatKey: "action.what.pr-changes",
+				whatParams: { n: pr.number }
+			});
 		} else if (pr.review === "REVIEW_REQUIRED") {
-			add("review", null, `pull request ${pr.number} needs a review`, `get pull request ${pr.number} reviewed`, void 0, "review", "warn");
+			add("review", null, `pull request ${pr.number} needs a review`, `get pull request ${pr.number} reviewed`, void 0, "review", "warn", {
+				whyKey: "action.why.pr-review",
+				whyParams: { n: pr.number },
+				whatKey: "action.what.pr-review",
+				whatParams: { n: pr.number }
+			});
 		}
 		if (pr.mergeState === "BEHIND") {
-			add("sync", null, `pull request ${pr.number} is behind its base`, `update pull request ${pr.number} from its base`, void 0, "update", "business");
+			add("sync", null, `pull request ${pr.number} is behind its base`, `update pull request ${pr.number} from its base`, void 0, "update", "business", {
+				whyKey: "action.why.pr-behind",
+				whyParams: { n: pr.number },
+				whatKey: "action.what.pr-behind",
+				whatParams: { n: pr.number }
+			});
 		}
 	}
 	if (openPr && (pr.mergeState === "CLEAN" || (pr.state === "passing" && pr.review === "APPROVED"))) {
-		add("merge", `merge ${pr.number}`, `pull request ${pr.number} is ready to merge`, `merge pull request ${pr.number} (squash)`, void 0, "merge", "success");
+		add("merge", `merge ${pr.number}`, `pull request ${pr.number} is ready to merge`, `merge pull request ${pr.number} (squash)`, void 0, "merge", "success", {
+			whyKey: "action.why.pr-merge",
+			whyParams: { n: pr.number },
+			whatKey: "action.what.pr-merge",
+			whatParams: { n: pr.number }
+		});
 	}
 	if (dirty > 0) {
 		const parts = [
@@ -968,10 +1026,18 @@ function nextStepRules(info) {
 			: untracked > 0 && unstaged === 0
 				? "git add -A && git commit"
 				: "git add -p && git commit";
-		add("commit", "commit", `work to commit: ${parts}`, staged > 0 ? "commit the staged changes" : "stage and commit the working changes", command, "commit", "business");
+		add("commit", "commit", `work to commit: ${parts}`, staged > 0 ? "commit the staged changes" : "stage and commit the working changes", command, "commit", "business", {
+			whyKey: "action.why.commit",
+			whatKey: staged > 0 ? "action.what.commit-staged" : "action.what.commit-working"
+		});
 	}
 	if (hasPr && pr.state === "failing") {
-		add("checks", `checks ${pr.number}`, `checks failing on #${pr.number}`, "watch the CI checks on pull request " + pr.number, `gh pr checks ${pr.number} --watch`, "fix CI", "error");
+		add("checks", `checks ${pr.number}`, `checks failing on #${pr.number}`, "watch the CI checks on pull request " + pr.number, `gh pr checks ${pr.number} --watch`, "fix CI", "error", {
+			whyKey: "action.why.checks",
+			whyParams: { n: pr.number },
+			whatKey: "action.what.checks",
+			whatParams: { n: pr.number }
+		});
 	}
 
 	// STANDING options: never ranked, never the primary suggestion — they are
@@ -991,16 +1057,29 @@ function nextStepRules(info) {
 		standing.push({
 			args: `pr view ${pr.number}`,
 			why: `open pull request #${pr.number}`,
-			what: `show pull request ${pr.number} on GitHub`
+			what: `show pull request ${pr.number} on GitHub`,
+			whyKey: "action.why.pr-view",
+			whyParams: { n: pr.number },
+			whatKey: "action.what.pr-view",
+			whatParams: { n: pr.number }
 		});
 	} else if (ahead === 0 && behind === 0 && info.upstream !== void 0 && dirty === 0 && info.defaultBranch !== true) {
-		standing.push({ args: "pr", why: "branch is pushed and has no pull request", what: "open a pull request for this branch" });
+		standing.push({
+			args: "pr",
+			why: "branch is pushed and has no pull request",
+			what: "open a pull request for this branch",
+			whyKey: "action.why.pr-create",
+			whatKey: "action.what.pr-create"
+		});
 	}
 	if (untracked > 0) {
 		standing.push({
 			args: "clean",
 			why: `${untracked} untracked file${plural(untracked)}`,
 			what: "remove untracked files — lists them and asks first",
+			whyKey: untracked === 1 ? "action.why.clean.one" : "action.why.clean.other",
+			whyParams: { n: untracked },
+			whatKey: "action.what.clean",
 			danger: true
 		});
 	}
@@ -1043,7 +1122,7 @@ function nextStepRules(info) {
  */
 function nextActions(info) {
 	const built = nextStepRules(info);
-	if (built === null) return { actions: [], next: null, rowToken: null, rowWhy: null, rowSeverity: null };
+	if (built === null) return { actions: [], next: null, rowToken: null, rowWhy: null, rowWhyKey: null, rowWhyParams: null, rowSeverity: null };
 	const { ranked, standing } = built;
 	// Row-only rules carry `args: null` and are dropped here: the picker must
 	// never offer a `/gh` verb the skill does not have.
@@ -1053,6 +1132,10 @@ function nextActions(info) {
 			args: rule.args,
 			why: rule.why,
 			what: rule.what,
+			...(rule.whyKey === void 0 ? {} : { whyKey: rule.whyKey }),
+			...(rule.whyParams === void 0 ? {} : { whyParams: rule.whyParams }),
+			...(rule.whatKey === void 0 ? {} : { whatKey: rule.whatKey }),
+			...(rule.whatParams === void 0 ? {} : { whatParams: rule.whatParams }),
 			...(rule.command === void 0 ? {} : { command: rule.command }),
 			...(index === 0 ? { primary: true } : {})
 		})),
@@ -1071,13 +1154,20 @@ function nextActions(info) {
 	// non-repository still returns null (see above).
 	const notMerged = info.mainAhead || 0;
 	const idle = notMerged > 0
-		? { why: notMerged + " commit" + (notMerged === 1 ? "" : "s") + " not merged", severity: "warn" }
-		: { why: "clean and matching the remote", severity: "success" };
+		? {
+			why: notMerged + " commit" + (notMerged === 1 ? "" : "s") + " not merged",
+			whyKey: notMerged === 1 ? "row.why.unmerged.one" : "row.why.unmerged.other",
+			whyParams: { n: notMerged },
+			severity: "warn"
+		}
+		: { why: "clean and matching the remote", whyKey: "row.why.in-sync", severity: "success" };
 	return {
 		actions,
 		next: primary,
 		rowToken: rowRule?.token ?? "in sync",
 		rowWhy: rowRule?.why ?? idle.why,
+		rowWhyKey: rowRule === null ? idle.whyKey : rowRule.whyKey,
+		rowWhyParams: rowRule === null ? idle.whyParams : rowRule.whyParams,
 		rowSeverity: rowRule?.severity ?? idle.severity
 	};
 }
@@ -1087,10 +1177,12 @@ function nextActions(info) {
  * keeps the normal, non-repository and git-unavailable paths on the same rules.
  */
 function attachDerivedActions(info, wantPr) {
-	const { actions, next, rowToken, rowWhy, rowSeverity } = nextActions(info);
+	const { actions, next, rowToken, rowWhy, rowWhyKey, rowWhyParams, rowSeverity } = nextActions(info);
 	if (next !== null) info.next = next;
 	if (rowToken !== null) info.rowToken = rowToken;
 	if (rowWhy !== null) info.rowTokenWhy = rowWhy;
+	if (rowWhyKey !== null && rowWhyKey !== void 0) info.rowWhyKey = rowWhyKey;
+	if (rowWhyParams !== null && rowWhyParams !== void 0) info.rowWhyParams = rowWhyParams;
 	if (rowSeverity !== null) info.rowSeverity = rowSeverity;
 	if (wantPr && actions.length > 0) info.actions = actions;
 	return info;

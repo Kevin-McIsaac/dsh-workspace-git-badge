@@ -561,9 +561,39 @@ test("setup ranks first only when it blocks, and non-blocking setup stays a hint
 	const noRepo = nextActions({ git: false, setup: { issues: [{ code: "not-repository", blocking: true }] } });
 	assert.equal(noRepo.rowToken, "setup");
 	assert.equal(noRepo.next?.args, "setup");
+	assert.equal(noRepo.rowWhyKey, void 0, "setup derives its reason on the client from the issue code");
 	assert.deepEqual(noRepo.actions.map((action) => action.args), ["setup"]);
 	const noGit = nextActions({ git: false, setup: { issues: [{ code: "git-unavailable", blocking: true }] } });
 	assert.equal(noGit.rowSeverity, "error");
+});
+
+test("actions and row verdicts carry localization keys", () => {
+	const pushed = nextActions({ ...ROW_BASE, ahead: 2, upstream: "origin/feat/x" });
+	const push = pushed.actions.find((action) => action.args === "push");
+	assert.equal(push?.whyKey, "action.why.ahead");
+	assert.deepEqual(push?.whyParams, { n: 2, upstream: "origin/feat/x" });
+	assert.equal(push?.whatKey, "action.what.push");
+	assert.equal(pushed.rowWhyKey, "action.why.ahead");
+	assert.deepEqual(pushed.rowWhyParams, { n: 2, upstream: "origin/feat/x" });
+
+	const dirty = nextActions({ ...ROW_BASE, stagedFiles: 1 });
+	const commit = dirty.actions.find((action) => action.args === "commit");
+	assert.equal(commit?.whyKey, "action.why.commit");
+	assert.equal(commit?.whatKey, "action.what.commit-staged");
+	assert.equal(dirty.rowWhyKey, "action.why.commit");
+
+	assert.equal(nextActions(ROW_BASE).rowWhyKey, "row.why.in-sync");
+	const idle = nextActions({ ...ROW_BASE, mainAhead: 2 });
+	assert.equal(idle.rowWhyKey, "row.why.unmerged.other");
+	assert.deepEqual(idle.rowWhyParams, { n: 2 });
+
+	const merged = nextActions({
+		...ROW_BASE,
+		pr: { number: 7, state: "passing", mergeState: "CLEAN", open: true }
+	});
+	const merge = merged.actions.find((action) => action.args === "merge 7");
+	assert.equal(merge?.whyKey, "action.why.pr-merge");
+	assert.deepEqual(merge?.whyParams, { n: 7 });
 });
 
 test("row-only rules never enter actions or next, but still set rowToken", () => {

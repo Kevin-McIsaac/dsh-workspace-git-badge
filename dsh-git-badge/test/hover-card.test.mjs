@@ -208,9 +208,11 @@ test("the boot log says which hover-card path was taken", () => {
 	// which would otherwise make that failure completely silent
 	const withPrimitive = createClient({ tooltip: true }).logs.join("\n");
 	assert.match(withPrimitive, /hover card = on/, `expected an "on" report, got: ${withPrimitive}`);
+	assert.match(withPrimitive, /click-to-act card = on/, "the interactive primitive is reported too");
 	const withoutPrimitive = createClient({ tooltip: false }).logs.join("\n");
 	assert.match(withoutPrimitive, /hover card = off/, `expected an "off" report, got: ${withoutPrimitive}`);
 	assert.match(withoutPrimitive, /Tooltip/, "and the report should name the missing primitive");
+	assert.match(withoutPrimitive, /click-to-act card = off/, "and the interactive primitive too");
 });
 
 //#endregion

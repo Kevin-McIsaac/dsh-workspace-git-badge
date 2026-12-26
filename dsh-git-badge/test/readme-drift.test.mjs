@@ -27,6 +27,8 @@ const CLAIMS = [
 	["the hover example", /↑ push — no upstream configured/],
 	["the setup state", /setup and health/i],
 	["the setup command", /\/gh setup/],
+	["the click-to-act next step", /clickable|click-to-act/i],
+	["the bilingual badge", /English and Chinese/i],
 	["the no-patch statement", /(no|nothing to) (seam )?patch/i],
 	["the working-directory source", /working directory|workingDirectory/i]
 ];
