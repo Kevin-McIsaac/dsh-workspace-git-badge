@@ -26,6 +26,14 @@ npm. 0.6.0 is the first release recorded here.
 - **Bilingual Settings page.** The Git Badge settings page now follows the DSH
   language. Its action class names, help text, buttons, and save status are
   available in English and Chinese.
+- **Secret warning before commit.** The badge scans pending changes for
+  high-confidence tokens, private keys, and sensitive file names. A finding
+  shows a red key token and a `secrets` row in both hover cards, removes the
+  commit suggestion, and offers `/gh secrets`. The `/gh commit` skill runs the
+  same scanner and refuses while a finding exists. Only paths and rule names are
+  reported. Untracked files can be ignored with `.gitignore`; tracked findings
+  must be removed. There is no allowlist. The scanner checks pending changes
+  only, not history, and installs no git hook.
 
 ### Fixed
 

@@ -131,6 +131,16 @@ test("the clean risk gate carries every field the host's confirmation renders", 
 // the default branch: no pull request is ever suggested FROM main
 // ---------------------------------------------------------------------------
 
+test("the skill guards commits with the secret scanner", () => {
+	assert.ok(FLAT.includes("/gh secrets"), "the skill names the secrets verb");
+	assert.ok(SKILL.includes("{{SECRETS_SCAN}}"), "the packaged skill holds the scanner placeholder");
+	assert.ok(FLAT.includes("Before staging or committing, run the secret scanner"), "the next action checks before commit");
+	assert.ok(FLAT.includes("first run the secret scanner from `/gh secrets`"), "the commit verb checks first");
+	assert.ok(FLAT.includes("Never print a secret value"), "the hard rules keep values out of chat");
+	assert.ok(FLAT.includes("Do not stage or commit when the secret scanner reports a finding"), "the hard rules block the commit path");
+	assert.ok(FLAT.includes("There is no allowlist"), "the ignore policy is explicit");
+});
+
 test("the plugin's apply() registers the /gh skill with the host registry", async (t) => {
 	// Runtime registration follows the plugin version and needs no write to the
 	// user's home. This pins that apply() actually registers the packaged body.
@@ -145,4 +155,6 @@ test("the plugin's apply() registers the /gh skill with the host registry", asyn
 	assert.match(registeredSkills[0].content, /\/gh setup/, "the registered body includes the setup verb");
 	assert.match(registeredSkills[0].content, /^# gh/m, "the body is the packaged markdown");
 	assert.equal(registeredSkills[0].content.startsWith("---"), false, "frontmatter is stripped from the body");
+	assert.ok(!registeredSkills[0].content.includes("{{SECRETS_SCAN}}"), "the scanner command is resolved");
+	assert.ok(registeredSkills[0].content.includes("secrets-scan.js"), "the resolved command names the scanner");
 });

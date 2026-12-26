@@ -70,7 +70,9 @@
 import { execFile } from "node:child_process";
 import { watch, existsSync, readFileSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import Schema from "@deepseek-ai/schemastery";
+import { scanSecrets } from "./secrets.js";
 const inject = ["connection", "workspaceRegistry"];
 const name = "dsh-git-badge";
 
@@ -887,6 +889,7 @@ function nextStepRules(info) {
 	const unstaged = info.unstagedFiles || 0;
 	const untracked = info.untrackedFiles || 0;
 	const dirty = staged + unstaged + untracked;
+	const secretTotal = info.secretTotal || (Array.isArray(info.secrets) ? info.secrets.length : 0);
 	const rules = [];
 	// `args` is the `/gh` invocation, or null for a ROW-ONLY rule the `gh` skill
 	// has no verb for (the picker must not offer a verb that does not exist).
@@ -898,6 +901,15 @@ function nextStepRules(info) {
 
 	if (blockingSetup !== null) {
 		add("setup", "setup", setupIssueReason(blockingSetup), "finish the git setup", void 0, "setup", setupSeverity(blockingSetup));
+	}
+
+	if (secretTotal > 0) {
+		const secretWhy = `${secretTotal} possible secret${plural(secretTotal)} in pending changes`;
+		add("secret", "secrets", secretWhy, "review possible secrets", void 0, "secret", "error", {
+			whyKey: secretTotal === 1 ? "action.why.secrets.one" : "action.why.secrets.other",
+			whyParams: { n: secretTotal },
+			whatKey: "action.what.secrets"
+		});
 	}
 
 	if (info.operation !== void 0 && info.operation !== null) {
@@ -1017,7 +1029,7 @@ function nextStepRules(info) {
 			whatParams: { n: pr.number }
 		});
 	}
-	if (dirty > 0) {
+	if (dirty > 0 && secretTotal === 0) {
 		const parts = [
 			staged > 0 ? `${staged} staged` : null,
 			unstaged > 0 ? `${unstaged} unstaged` : null,
@@ -1088,8 +1100,10 @@ function nextStepRules(info) {
 
 	const order = readOrder();
 	const rank = (cat) => {
-		// Setup is a precondition, not a reorderable class: when it blocks, it leads.
-		if (cat === "setup") return -1;
+		// Setup and secrets are preconditions, not reorderable classes: setup leads,
+		// then secrets.
+		if (cat === "setup") return -2;
+		if (cat === "secret") return -1;
 		const at = order.indexOf(cat);
 		return at === -1 ? order.length : at;
 	};
@@ -1375,6 +1389,9 @@ async function gitStatusUncached(dir, wantDetail, wantPr) {
 			});
 	}
 	const dirtyFiles = parsed.staged + parsed.unstaged + parsed.unmerged + parsed.untracked;
+	const secretScan = dirtyFiles > 0
+		? scanSecrets(toplevel).catch(() => ({ findings: [], total: 0 }))
+		: Promise.resolve({ findings: [], total: 0 });
 	const info = {
 		git: true,
 		branch: parsed.branch,
@@ -1492,6 +1509,11 @@ async function gitStatusUncached(dir, wantDetail, wantPr) {
 	// pure derivation, and the sidebar row now reads the node half's token
 	// instead of re-deriving it); the full action list is sent only for `pr=1`,
 	// the surfaces that have a picker, so a row's payload stays lean.
+	const secretResult = await secretScan;
+	if (secretResult.total > 0) {
+		info.secrets = secretResult.findings.slice(0, 20);
+		info.secretTotal = secretResult.total;
+	}
 	return attachDerivedActions(info, wantPr);
 }
 
@@ -2200,12 +2222,14 @@ function readPackagedSkill() {
 		}
 		const description = meta.description ?? "";
 		if (description === "") return void 0;
+		const body = match === null ? raw : raw.slice(match[0].length);
+		const scanScript = fileURLToPath(new URL("./secrets-scan.js", import.meta.url));
 		return {
 			name: meta.name ?? "gh",
 			description,
 			source: "runtime",
 			...(meta.whenToUse === void 0 ? {} : { whenToUse: meta.whenToUse }),
-			content: match === null ? raw : raw.slice(match[0].length)
+			content: body.replaceAll("{{SECRETS_SCAN}}", "node " + JSON.stringify(scanScript))
 		};
 	} catch (error) {
 		console.error("[dsh-git-badge] packaged gh skill unavailable:", error);

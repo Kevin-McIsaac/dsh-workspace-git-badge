@@ -20,6 +20,8 @@ awareness directly into your workflow:
 
 3. **Setup and health states**: the badge stays visible when the folder is not a git repository yet, or when `git` cannot run. A setup gear opens a card that names the missing piece: a repository, your name and email, a remote, or a missing or logged-out `gh`. Blocking setup (no repository, missing `git`, missing identity) leads the next action; a missing remote or GitHub login stays a hint. The `/gh setup` verb guides each fix and asks before it changes anything. All badge labels, explanations, and Settings page text are available in English and Chinese.
 
+4. **Secret warning**: pending changes are scanned for high-confidence tokens, private keys, and sensitive file names. A finding shows a red key glyph, lists the paths and rule names in both hover cards, removes the commit suggestion, and offers `/gh secrets`. The scanner reports paths and rule names only, never the secret value. It checks pending changes only, not history. Untracked files can be ignored with `.gitignore`; tracked findings must be removed. There is no allowlist. The `/gh commit` skill refuses while a finding exists. No git hook is installed, so a terminal `git commit` is not blocked.
+
 The chip and the row update within seconds of any commit, checkout, stage or file
 edit — including inside a linked  [worktree](#Worktrees) for safe isolation of parallel dhs working session.
 

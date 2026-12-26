@@ -68,7 +68,7 @@ window.__ModuleLoader__.load({
 				"setup.why.no-remote": "this repository has no remote",
 				"setup.why.gh-missing": "the GitHub CLI is not installed",
 				"setup.why.gh-signed-out": "the GitHub CLI is not logged in",
-				"command.description": "git/gh actions for this checkout — push, pull, pr, commit, checks, setup"
+				"command.description": "git/gh actions for this checkout — push, pull, pr, commit, checks, setup, secrets"
 			},
 			zh: {
 				"setup.action": "配置",
@@ -83,7 +83,7 @@ window.__ModuleLoader__.load({
 				"setup.why.no-remote": "此仓库没有远程仓库",
 				"setup.why.gh-missing": "未安装 GitHub CLI",
 				"setup.why.gh-signed-out": "GitHub CLI 未登录",
-				"command.description": "此工作区的 Git/GitHub 操作：推送、拉取、PR、提交、检查、配置"
+				"command.description": "此工作区的 Git/GitHub 操作：推送、拉取、PR、提交、检查、配置、敏感信息"
 			}
 		};
 
@@ -107,6 +107,7 @@ window.__ModuleLoader__.load({
 				"token.review": "review",
 				"token.fixCI": "fix CI",
 				"token.inSync": "in sync",
+				"token.secret": "secret",
 				"action.aria": "git action: {action}",
 				"label.nextStep": "next step",
 				"label.changes": "changes",
@@ -120,6 +121,7 @@ window.__ModuleLoader__.load({
 				"label.checkout": "checkout",
 				"label.pullRequest": "pull request",
 				"label.branch": "branch",
+				"label.secrets": "secrets",
 				"file.staged": "{n} staged",
 				"file.unstaged": "{n} unstaged",
 				"file.unmerged": "{n} unmerged",
@@ -200,6 +202,8 @@ window.__ModuleLoader__.load({
 				"action.why.pr-create": "branch is pushed and has no pull request",
 				"action.why.clean.one": "1 untracked file",
 				"action.why.clean.other": "{n} untracked files",
+				"action.why.secrets.one": "1 possible secret in pending changes",
+				"action.why.secrets.other": "{n} possible secrets in pending changes",
 				"action.what.operation-resume": "resume the paused {op}",
 				"action.what.unmerged": "resolve the unmerged files (with you)",
 				"action.what.sync": "rebase your commits onto upstream and push (asks before any force)",
@@ -218,6 +222,18 @@ window.__ModuleLoader__.load({
 				"action.what.pr-view": "show pull request {n} on GitHub",
 				"action.what.pr-create": "open a pull request for this branch",
 				"action.what.clean": "remove untracked files — lists them and asks first",
+				"action.what.secrets": "review possible secrets",
+				"secret.rule.private-key": "private key",
+				"secret.rule.github-token": "GitHub token",
+				"secret.rule.aws-access-key": "AWS access key",
+				"secret.rule.stripe-secret-key": "Stripe secret key",
+				"secret.rule.slack-token": "Slack token",
+				"secret.rule.google-api-key": "Google API key",
+				"secret.rule.npm-token": "npm token",
+				"secret.rule.npm-auth-token": "npm auth token",
+				"secret.rule.env-file": ".env file",
+				"secret.rule.key-file": "key file",
+				"secret.rule.credentials-file": "credentials file",
 				"row.why.in-sync": "clean and matching the remote",
 				"row.why.unmerged.one": "1 commit not merged",
 				"row.why.unmerged.other": "{n} commits not merged",
@@ -242,6 +258,7 @@ window.__ModuleLoader__.load({
 				"token.review": "审查",
 				"token.fixCI": "修复 CI",
 				"token.inSync": "已同步",
+				"token.secret": "敏感信息",
 				"action.aria": "Git 操作：{action}",
 				"label.nextStep": "下一步",
 				"label.changes": "改动",
@@ -255,6 +272,7 @@ window.__ModuleLoader__.load({
 				"label.checkout": "工作区",
 				"label.pullRequest": "拉取请求",
 				"label.branch": "分支",
+				"label.secrets": "敏感信息",
 				"file.staged": "{n} 个已暂存",
 				"file.unstaged": "{n} 个未暂存",
 				"file.unmerged": "{n} 个未合并",
@@ -335,6 +353,8 @@ window.__ModuleLoader__.load({
 				"action.why.pr-create": "分支已推送，还没有拉取请求",
 				"action.why.clean.one": "{n} 个未跟踪文件",
 				"action.why.clean.other": "{n} 个未跟踪文件",
+				"action.why.secrets.one": "待提交改动中有 1 个可能的敏感信息",
+				"action.why.secrets.other": "待提交改动中有 {n} 个可能的敏感信息",
 				"action.what.operation-resume": "继续暂停的 {op}",
 				"action.what.unmerged": "与你一起解决未合并的文件",
 				"action.what.sync": "把你的提交变基到上游并推送（强制推送前会询问）",
@@ -353,6 +373,18 @@ window.__ModuleLoader__.load({
 				"action.what.pr-view": "在 GitHub 上查看拉取请求 {n}",
 				"action.what.pr-create": "为此分支创建拉取请求",
 				"action.what.clean": "删除未跟踪文件（会先列出文件并询问）",
+				"action.what.secrets": "检查可能的敏感信息",
+				"secret.rule.private-key": "私钥",
+				"secret.rule.github-token": "GitHub 令牌",
+				"secret.rule.aws-access-key": "AWS 访问密钥",
+				"secret.rule.stripe-secret-key": "Stripe 密钥",
+				"secret.rule.slack-token": "Slack 令牌",
+				"secret.rule.google-api-key": "Google API 密钥",
+				"secret.rule.npm-token": "npm 令牌",
+				"secret.rule.npm-auth-token": "npm 认证令牌",
+				"secret.rule.env-file": ".env 文件",
+				"secret.rule.key-file": "密钥文件",
+				"secret.rule.credentials-file": "凭据文件",
 				"row.why.in-sync": "工作区干净并与远程一致",
 				"row.why.unmerged.one": "{n} 个提交尚未合并",
 				"row.why.unmerged.other": "{n} 个提交尚未合并",
@@ -407,6 +439,31 @@ window.__ModuleLoader__.load({
 			return issues.join(" \u00B7 ");
 		}
 
+		function secretRuleLabel(rule) {
+			const key = "secret.rule." + rule;
+			const label = t(key);
+			return label === key ? rule : label;
+		}
+
+		function secretFindingsNode(info) {
+			const list = Array.isArray(info?.secrets) ? info.secrets : [];
+			if (list.length === 0) return void 0;
+			const total = typeof info.secretTotal === "number" ? info.secretTotal : list.length;
+			const children = list.map((finding, index) => react_jsx_runtime.jsx("span", {
+				key: finding.path + ":" + finding.rule + ":" + index,
+				children: finding.path + " — " + secretRuleLabel(finding.rule)
+			}));
+			if (total > list.length) children.push(react_jsx_runtime.jsx("span", {
+				key: "more",
+				style: { color: "var(--dsw-alias-label-tertiary, #9ea7ad)" },
+				children: t("file.more", { n: total - list.length })
+			}));
+			return react_jsx_runtime.jsx("span", {
+				style: { display: "flex", flexDirection: "column", gap: "2px" },
+				children
+			});
+		}
+
 		const TOKEN_KEYS = {
 			setup: "token.setup",
 			resume: "token.resume",
@@ -419,7 +476,8 @@ window.__ModuleLoader__.load({
 			commit: "token.commit",
 			review: "token.review",
 			"fix CI": "token.fixCI",
-			"in sync": "token.inSync"
+			"in sync": "token.inSync",
+			secret: "token.secret"
 		};
 
 		function actionLabel(token) {
@@ -1006,6 +1064,16 @@ window.__ModuleLoader__.load({
 				]
 			},
 			"in sync": { size: 12, viewBox: "0 0 12 12", shapes: [{ circle: true }] },
+			secret: {
+				size: 14,
+				viewBox: "0 0 14 14",
+				shapes: [
+					{ d: "M4 4.5 A2.5 2.5 0 1 1 4 9.5 A2.5 2.5 0 1 1 4 4.5", stroke: true },
+					{ d: "M6.5 7 H12.5", stroke: true },
+					{ d: "M10.6 7 V9.4", stroke: true },
+					{ d: "M12.5 7 V8.8", stroke: true }
+				]
+			},
 			// Remix Icon `git-merge-line` (24x24), vendored verbatim from
 			// https://github.com/Remix-Design/RemixIcon/blob/master/icons/Development/git-merge-line.svg
 			// EXP-1: this is an experiment. Swapping back to GitHub's Octicon
@@ -1264,6 +1332,7 @@ window.__ModuleLoader__.load({
 			if (header !== void 0) rows.push(header);
 			const next = nextStepRow(info, sessionId, useSessions);
 			if (next !== void 0) rows.push(next);
+			add(t("label.secrets"), secretFindingsNode(info));
 			add(t("setup.label"), setupCardValue(info));
 			if (info.git === true) {
 				if (info.isWorktree === true) {
@@ -1637,6 +1706,7 @@ window.__ModuleLoader__.load({
 				const next = nextStepRow(data, sessionId, useSessions);
 				if (next !== void 0) rows.push(next);
 			}
+			add(t("label.secrets"), secretFindingsNode(data));
 			// Setup health is shown for a repository and for a folder that is not a
 			// repository yet. The latter has no branch or counts to add below.
 			add(t("setup.label"), setupCardValue(data));

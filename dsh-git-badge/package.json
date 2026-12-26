@@ -47,6 +47,8 @@
     "cordis.patch.yml",
     "lib/client.js",
     "lib/index.js",
+    "lib/secrets.js",
+    "lib/secrets-scan.js",
     "package.json",
     "skill/gh/SKILL.md"
   ],
