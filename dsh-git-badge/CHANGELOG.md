@@ -23,6 +23,9 @@ npm. 0.6.0 is the first release recorded here.
   in both hover cards. It sends the `/gh` action to the agent as a message and
   shows sending, sent, running, finished, or failed. All badge labels and
   explanations now follow the DSH language in English and Chinese.
+- **Bilingual Settings page.** The Git Badge settings page now follows the DSH
+  language. Its action class names, help text, buttons, and save status are
+  available in English and Chinese.
 
 ### Fixed
 

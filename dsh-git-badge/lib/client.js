@@ -49,10 +49,9 @@ window.__ModuleLoader__.load({
 		const HoverCard = primitives === null ? void 0 : primitives.HoverCard;
 
 		/**
-		 * Setup/health strings. They are the first badge text with a locale table;
-		 * the existing tokens stay English until a later localization pass. The
-		 * dictionary lives under its own namespace, so it cannot collide with the
-		 * settings page's table.
+		 * Setup/health strings. They start the badge's locale table. The dictionary
+		 * lives under its own namespace, so it cannot collide with the settings
+		 * page's table.
 		 */
 		const BADGE_NS = "dsh-git-badge-ui";
 		const SETUP_MESSAGES = {
@@ -2098,17 +2097,90 @@ window.__ModuleLoader__.load({
 			return next;
 		}
 
-		/** Human labels for the ranking categories, in default order. */
-		const CATEGORY_LABELS = {
-			operation: ["operation", "resume a paused merge/rebase"],
-			unmerged: ["unmerged", "resolve conflict markers"],
-			conflict: ["conflict", "a pull request that conflicts with its base"],
-			review: ["review", "a review to address, or a review to wait for"],
-			sync: ["sync", "pull, or rebase + confirmed force-push"],
-			publish: ["publish", "push local commits"],
-			merge: ["merge", "a merge-ready pull request"],
-			commit: ["commit", "stage and commit working changes"],
-			checks: ["checks", "watch failing CI"]
+		/** Category label and help keys, in default order. */
+		const CATEGORY_KEYS = {
+			operation: ["category.operation", "category.operation.hint"],
+			unmerged: ["category.unmerged", "category.unmerged.hint"],
+			conflict: ["category.conflict", "category.conflict.hint"],
+			review: ["category.review", "category.review.hint"],
+			sync: ["category.sync", "category.sync.hint"],
+			publish: ["category.publish", "category.publish.hint"],
+			merge: ["category.merge", "category.merge.hint"],
+			commit: ["category.commit", "category.commit.hint"],
+			checks: ["category.checks", "category.checks.hint"]
+		};
+
+		/**
+		 * The Settings page locale table. It has its own namespace, separate from the
+		 * badge UI table.
+		 */
+		const SETTINGS_MESSAGES = {
+			en: {
+				title: "Git Badge",
+				description: "Which action class the badge suggests first.",
+				expand: "Expand",
+				collapse: "Collapse",
+				intro: "The badge suggests one next action; this is the order it considers the classes in.",
+				save: "Save",
+				discard: "Discard",
+				reset: "Reset to default",
+				saving: "Saving…",
+				failed: "save failed — try again",
+				readOnly: "read-only on this host",
+				moveUp: "Move up",
+				moveDown: "Move down",
+				"category.operation": "operation",
+				"category.operation.hint": "resume a paused merge/rebase",
+				"category.unmerged": "unmerged",
+				"category.unmerged.hint": "resolve conflict markers",
+				"category.conflict": "conflict",
+				"category.conflict.hint": "a pull request that conflicts with its base",
+				"category.review": "review",
+				"category.review.hint": "a review to address, or a review to wait for",
+				"category.sync": "sync",
+				"category.sync.hint": "pull, or rebase + confirmed force-push",
+				"category.publish": "publish",
+				"category.publish.hint": "push local commits",
+				"category.merge": "merge",
+				"category.merge.hint": "a merge-ready pull request",
+				"category.commit": "commit",
+				"category.commit.hint": "stage and commit working changes",
+				"category.checks": "checks",
+				"category.checks.hint": "watch failing CI"
+			},
+			zh: {
+				title: "Git 徽章",
+				description: "徽章优先建议哪一类操作。",
+				expand: "展开",
+				collapse: "收起",
+				intro: "徽章建议一个下一步操作。这里决定它考虑各类操作的顺序。",
+				save: "保存",
+				discard: "放弃",
+				reset: "恢复默认",
+				saving: "保存中…",
+				failed: "保存失败 — 请重试",
+				readOnly: "此主机上只读",
+				moveUp: "上移",
+				moveDown: "下移",
+				"category.operation": "操作",
+				"category.operation.hint": "继续暂停的合并或变基",
+				"category.unmerged": "未合并",
+				"category.unmerged.hint": "解决冲突标记",
+				"category.conflict": "冲突",
+				"category.conflict.hint": "与基础分支冲突的拉取请求",
+				"category.review": "审查",
+				"category.review.hint": "处理审查意见，或等待审查",
+				"category.sync": "同步",
+				"category.sync.hint": "拉取，或变基并在确认后强制推送",
+				"category.publish": "发布",
+				"category.publish.hint": "推送本地提交",
+				"category.merge": "合并",
+				"category.merge.hint": "可以合并的拉取请求",
+				"category.commit": "提交",
+				"category.commit.hint": "暂存并提交工作区的改动",
+				"category.checks": "检查",
+				"category.checks.hint": "查看失败的 CI 检查"
+			}
 		};
 
 		/**
@@ -2136,7 +2208,9 @@ window.__ModuleLoader__.load({
 			}, [state.dirty, state.failed, state.saving]);
 			if (!state.available) return null;
 			const rows = state.order.map((cat, index) => {
-				const [label, hint] = CATEGORY_LABELS[cat] ?? [cat, ""];
+				const [labelKey, hintKey] = CATEGORY_KEYS[cat] ?? [cat, ""];
+				const label = t(labelKey);
+				const hint = hintKey === "" ? "" : t(hintKey);
 				return react_jsx_runtime.jsxs("div", {
 					style: { display: "flex", alignItems: "center", gap: "8px", padding: "2px 0" },
 					children: [
@@ -2246,9 +2320,9 @@ window.__ModuleLoader__.load({
 		 * `{ sessionId }` and deliberately ignore the cwd they may also be given.
 		 */
 		function apply(ctx) {
-			// The setup/health strings are the first badge text with a locale table.
-			// Registered at apply time; a host without a locale service keeps the
-			// English fallback. Other badge text stays English until a later pass.
+				// Register the badge's locale table at apply time. A host without a locale
+				// service keeps the English fallback. The settings page registers its own
+				// namespace below.
 			if (typeof ctx.inject === "function") {
 				try {
 					ctx.inject(["locale"], (scopeCtx) => {
@@ -2400,23 +2474,7 @@ window.__ModuleLoader__.load({
 				try {
 					ctx.inject(["configForms", "slots", "locale"], (scopeCtx) => {
 						const NS = "dsh-git-badge";
-						scopeCtx.effect(() => scopeCtx.locale.register(NS, {
-							en: {
-								title: "Git Badge",
-								description: "Which action class the badge suggests first.",
-								expand: "Expand",
-								collapse: "Collapse",
-								intro: "The badge suggests one next action; this is the order it considers the classes in.",
-								save: "Save",
-								discard: "Discard",
-								reset: "Reset to default",
-								saving: "Saving\u2026",
-								failed: "save failed \u2014 try again",
-								readOnly: "read-only on this host",
-								moveUp: "Move up",
-								moveDown: "Move down"
-							}
-						}), "dsh-git-badge: settings locale");
+						scopeCtx.effect(() => scopeCtx.locale.register(NS, SETTINGS_MESSAGES), "dsh-git-badge: settings locale");
 						const form = scopeCtx.configForms.get("git-badge");
 						// draft === null means "mirror the stored order"; any reorder
 						// stages a copy, and only a confirmed write clears it — a
@@ -2572,7 +2630,7 @@ window.__ModuleLoader__.load({
 		// Additive; the host reads apply/inject and ignores the rest. The suite
 		// drives these to assert the REQUEST contract — which surface asks for the
 		// expensive extras — without a browser, a fetch or a network.
-		exports.__internals = { targetQuery, worktreeDetail, linkedWorktreesDetail, ghSkillActions, cleanGate, moveCategory, nextStepStatusKey };
+		exports.__internals = { targetQuery, worktreeDetail, linkedWorktreesDetail, ghSkillActions, cleanGate, moveCategory, nextStepStatusKey, settingsMessages: SETTINGS_MESSAGES };
 		return module.exports;
 	}
 });
