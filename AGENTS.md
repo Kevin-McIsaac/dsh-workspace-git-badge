@@ -46,8 +46,8 @@ at runtime, not copied into the user's home.
    and the later checkout CLI and session-checkout store were all deleted; the
    `seam/` directory is gone. If an installed DSH package still carries the old
    patch, reinstall DSH to restore pristine bytes:
-   `npm i -g @deepseek-ai/dsh@latest`. The installed DSH lives at
-   `~/.config/nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh`.
+   `npm i -g @deepseek-ai/dsh@latest`. Locate the active install with `command -v dsh`
+   or `npm root -g`.
 3. The user's instance runs the **unpatched** setup. A clean-profile customer
    simulation is `TESTING.md` § "Clean-profile test".
 4. `dsh-git-badge/package.json` exports must keep `"./package.json"` — the client
@@ -102,9 +102,3 @@ at runtime, not copied into the user's home.
    name mismatch and the badge cannot nag `push` forever. If the branch already
    tracks `origin/main`, run `git push origin HEAD` then
    `git branch --set-upstream-to=origin/feat/x`.
-
-13. **Update the todo list at each milestone.** The list is not enforced by the
-    harness, so treat it as part of the work. When one todo is done, the NEXT tool
-    call is `todo_write`, before the next edit. Do not batch three completed steps
-    and update the list at the end. The todo tool writes a `todo/write` snapshot to
-    the session log, so a stale list is visible in the record.
