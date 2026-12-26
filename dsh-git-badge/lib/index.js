@@ -2094,7 +2094,7 @@ function eventStreamResponse(ctx, request) {
 	});
 }
 
-/** The packaged gh skill's frontmatter and body, or undefined. */
+/** The packaged gh skill's frontmatter and body, with the runtime source the registry requires. */
 function readPackagedSkill() {
 	try {
 		const raw = readFileSync(new URL("../skill/gh/SKILL.md", import.meta.url), "utf8");
@@ -2109,6 +2109,7 @@ function readPackagedSkill() {
 		return {
 			name: meta.name ?? "gh",
 			description,
+			source: "runtime",
 			...(meta.whenToUse === void 0 ? {} : { whenToUse: meta.whenToUse }),
 			content: match === null ? raw : raw.slice(match[0].length)
 		};
