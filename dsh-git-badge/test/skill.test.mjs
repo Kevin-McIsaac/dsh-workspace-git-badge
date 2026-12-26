@@ -141,6 +141,8 @@ test("the plugin's apply() registers the /gh skill with the host registry", asyn
 	assert.equal(registeredSkills.length, 1, "apply() registers exactly one skill");
 	assert.equal(registeredSkills[0].name, "gh");
 	assert.match(registeredSkills[0].description, /Git and GitHub operations/);
+	assert.equal(registeredSkills[0].source, "runtime", "the registry's loaded definition requires a string source");
+	assert.match(registeredSkills[0].content, /\/gh setup/, "the registered body includes the setup verb");
 	assert.match(registeredSkills[0].content, /^# gh/m, "the body is the packaged markdown");
 	assert.equal(registeredSkills[0].content.startsWith("---"), false, "frontmatter is stripped from the body");
 });
