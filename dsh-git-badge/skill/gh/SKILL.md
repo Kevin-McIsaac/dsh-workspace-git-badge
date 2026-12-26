@@ -119,16 +119,15 @@ unstaged / untracked / unmerged), plus any in-progress operation marker
   mistaken cleanup is unrecoverable in a way a mistaken commit is not.
 
 - **`/gh order`** — reconfigure which action class the badge ranks first. The
-  order lives in the `git-badge` settings namespace, edited in the UI at
-  **Settings → Plugins → Git Badge** (an ordered list with up/down controls).
+  order is the volatile `order` field of this plugin's Config, edited in the
+  UI at **Settings → Git Badge** (also on the plugin's page under **Plugins**).
   When the request comes through the agent instead, read the current value from
-  the settings document (`~/.dsh/settings.yaml`, the `git-badge:` section) and
-  change that `order` list — any subset, any order; unlisted categories rank
-  after in default order. The categories are `operation`, `unmerged`,
-  `conflict`, `review`, `sync`, `publish`, `merge`, `commit` and `checks`.
-  Never invent categories. The older
-  `~/.dsh/git-badge-next.json` is only a fallback for hosts without the
-  settings stack; do not edit it when the namespace is present. Typical
+  the plugin's Config entry and change its `order` list — any subset, any order;
+  unlisted categories rank after in default order. The categories are
+  `operation`, `unmerged`, `conflict`, `review`, `sync`, `publish`, `merge`,
+  `commit` and `checks`. Never invent categories. The older
+  `~/.dsh/git-badge-next.json` seeds the Config default; do not edit it while
+  the Config field exists. Typical
   invocations: "/gh order commit first", "/gh order never suggest checks
   before push".
 

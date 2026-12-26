@@ -263,14 +263,25 @@ done
 [[ "$CODE" == "404" ]] || fail "target-resolution probe returned HTTP ${CODE}, expected 404"
 [[ "$BODY" == *'"git":false'* && "$BODY" == *'session-not-found'* ]] \
 	|| fail "target-resolution check unexpected (HTTP ${CODE}): ${BODY}"
-# (d) the change feed streams over the same authenticated channel. The first
-#     comment frame arrives immediately; --max-time then ends the read.
-curl -s -N -b "$COOKIE_JAR" --max-time 3 -D /tmp/gb-sse-headers.txt -o /tmp/gb-sse.txt \
-	"http://127.0.0.1:${PORT}/api/git-badge/events" || true
-grep -qi 'content-type: text/event-stream' /tmp/gb-sse-headers.txt \
-	|| fail "change feed did not answer as text/event-stream"
-grep -q ': connected' /tmp/gb-sse.txt \
-	|| fail "change feed did not flush its opening frame"
+# (d) The change feed streams over the same authenticated channel. The first
+#     comment frame arrives immediately; --max-time then ends the read. Retry
+#     like the status probe: the first connection after boot can miss the
+#     short timeout while the server is still warming.
+SSE_OK=0
+for _ in $(seq 1 5); do
+	: > /tmp/gb-sse-headers.txt
+	: > /tmp/gb-sse.txt
+	curl -s -N -b "$COOKIE_JAR" --max-time 3 -D /tmp/gb-sse-headers.txt -o /tmp/gb-sse.txt \
+		"http://127.0.0.1:${PORT}/api/git-badge/events" || true
+	if grep -qi 'content-type: text/event-stream' /tmp/gb-sse-headers.txt \
+		&& grep -q ': connected' /tmp/gb-sse.txt; then
+		SSE_OK=1
+		break
+	fi
+	kill -0 "$SERVER_PID" 2>/dev/null || fail "server process died — see ${LOG_FILE}"
+	sleep 1
+done
+[[ "$SSE_OK" == "1" ]] || fail "change feed did not answer as text/event-stream"
 rm -f "$COOKIE_JAR" "$SHELL_HTML" "$BUNDLE_JS" /tmp/gb-target.json /tmp/gb-sse-headers.txt /tmp/gb-sse.txt
 
 # (e) startup reports: the runtime skill registration and the mounted seats.

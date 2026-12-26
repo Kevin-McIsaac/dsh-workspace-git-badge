@@ -1,9 +1,10 @@
 # Runs the dsh-git-badge node-half suite.
 #
-# No DSH, no browser, no network: the tests drive apply() with a fake cordis
-# context and build real temporary git repositories, so the whole node half —
-# status parsing, the workspace allowlist, SSE framing and the fs watcher — is
-# verified without restarting anyone's web process.
+# The tests need no DSH, no browser and no network. The setup step installs the
+# schema dependency. The tests drive apply() with a fake cordis context and
+# build real temporary git repositories, so the whole node half — status
+# parsing, the workspace allowlist, SSE framing and the fs watcher — is verified
+# without restarting anyone's web process.
 name: Test
 
 on:
@@ -17,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # package.json declares engines.node >= 20
-        node-version: [20, 22, 24]
+        # DSH 0.3.0-rc.4 requires Node 24.22.3 or newer in the 24.x line
+        node-version: [24.22.3]
     defaults:
       run:
         working-directory: dsh-git-badge
@@ -29,4 +30,5 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
+      - run: npm install --no-package-lock
       - run: npm test

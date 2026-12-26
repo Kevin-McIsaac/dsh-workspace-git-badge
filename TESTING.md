@@ -5,7 +5,7 @@ Verified procedures from development. Read this before testing changes.
 ## The suite (no DSH, no restart)
 
 ```bash
-cd dsh-git-badge && npm test      # node --test, no dependencies
+cd dsh-git-badge && npm install --no-package-lock && npm test   # installs schemastery, then node --test
 ```
 
 Run this first for **any** change to either lib half. For the node half it
@@ -15,7 +15,7 @@ it loads `lib/client.js` — the real bundle — behind a stub module loader and
 renders both registered surfaces, so the glyph/severity rules, the row's
 "never show the branch" rule and the worktree-name suppression are asserted
 rather than eyeballed. Nothing boots DSH, so it costs no restart and cannot end
-your session. CI runs the same command on Node 20/22/24
+your session. CI runs the same command on Node 24.22.3
 (`.github/workflows/test.yml`).
 
 Layout:
@@ -239,6 +239,10 @@ the checkout and the pull request rides upstream's own
   severity colour, the trailing glyph, row/chip composition, the hover card's contents, and
   the PR token); a browser refresh is then only needed to see it live. After
   bundle-graph changes, restart first (see above).
+- **Order settings page changed** → `npm test` covers the Config schema, the
+  live value read, and the form write. In the Web UI, open **Settings → Git
+  Badge**, move one category, and confirm the save. The page also appears on
+  the plugin's page under **Plugins**.
 - **Hover card / PR token changed** → two things to know when testing by hand.
   The card's fields are **lazy**: the node half only sees `detail=1` after a
   pointer has rested on the chip, so watching the network panel, expect the first

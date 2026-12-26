@@ -70,6 +70,7 @@
 import { execFile } from "node:child_process";
 import { watch, existsSync, readFileSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
+import Schema from "@deepseek-ai/schemastery";
 const inject = ["connection", "workspaceRegistry"];
 const name = "dsh-git-badge";
 
@@ -83,8 +84,6 @@ const name = "dsh-git-badge";
 const config = {
 	/** budget for reading the session working-directory projection */
 	projectionTimeoutMs: 2000,
-	/** Test seam: resolves the schema lib the settings namespace is built from. */
-	settingsSchemaLoader: async () => (await import("@deepseek-ai/schemastery")).default,
 	/** budget for every git invocation; an expired call is killed */
 	gitTimeoutMs: 3000,
 	/** network fetch budget; worst-case route latency, paid once per TTL */
@@ -744,25 +743,10 @@ function normalizeOrder(order) {
 	return [...known, ...DEFAULT_NEXT_ORDER.filter((cat) => !known.includes(cat))];
 }
 
-/** The settings namespace this plugin owns — its order lives there, live. */
-const SETTINGS_NS = "git-badge";
-
 /**
- * The namespace schema, built from the host-provided schema lib — imported
- * LAZILY because this plugin's module graph must load without it (the test
- * suite runs from a bare checkout, and a host without the settings stack should
- * lose only the settings card, never the badge).
- */
-function orderSettingsSchema(Schema) {
-	return Schema.object({
-		order: Schema.array(Schema.union(DEFAULT_NEXT_ORDER)).default(DEFAULT_NEXT_ORDER)
-	});
-}
-
-/**
- * The pre-settings override file. Still honoured as the namespace's BASE (a
+ * The pre-Config override file. Still honoured as the Config default (a
  * composition default, so a user who configured the JSON keeps their order
- * after the upgrade) and as a fallback when the settings service is absent.
+ * after the upgrade) and as the fallback when no Config is supplied.
  */
 function legacyOrderFile() {
 	try {
@@ -775,19 +759,27 @@ function legacyOrderFile() {
 }
 
 /**
- * The live order — one in-memory value. apply() seeds it from the pre-settings
- * JSON file once at boot; the settings scope then owns it, so a change applies
- * to the next status read with no file poll and no restart. A host without the
- * settings stack (and a unit test that never calls apply) simply keeps the
- * default. Reading the file once per boot instead of per status read keeps a
- * sync disk read off the hot path; the file's contract is a boot-time seed,
- * which is all it ever was once the namespace exists.
+ * The order field lives in this plugin's own Config as a volatile field. DSH
+ * validates it, projects it into the plugin settings page, and stores each
+ * edit in the profile patch. The old JSON file seeds the default, so an order
+ * written before Config keeps working after the upgrade.
+ */
+const Config = Schema.object({
+	order: Schema.array(Schema.union(DEFAULT_NEXT_ORDER)).default(legacyOrderFile()).volatile()
+});
+
+/**
+ * The live order. A Host that supplies the Config field reads it on every
+ * request, so a write applies with no restart. A bare test with no Config
+ * falls back to the legacy JSON file.
  */
 let currentOrder = DEFAULT_NEXT_ORDER;
+let readOrder = () => currentOrder;
 
-/** Seed the live order from the pre-settings JSON file — apply()'s boot step. */
+/** Seed the fallback order from the pre-Config JSON file. */
 function seedOrder() {
 	currentOrder = legacyOrderFile();
+	readOrder = () => currentOrder;
 }
 
 /**
@@ -798,7 +790,7 @@ function seedOrder() {
  * invocations, so it rides the base response.
  *
  * Ranking: rule candidates are collected with a category, then sorted by the
- * configured order (currentOrder) — NOT first-match — so a configuration can, for
+ * configured order (readOrder()) — NOT first-match — so a configuration can, for
  * example, rank "commit" above "sync" without touching code. Ties keep
  * collection order.
  *
@@ -934,7 +926,7 @@ function nextStepRules(info) {
 		});
 	}
 
-	const order = currentOrder;
+	const order = readOrder();
 	const rank = (cat) => {
 		const at = order.indexOf(cat);
 		return at === -1 ? order.length : at;
@@ -1766,7 +1758,7 @@ async function notifyWorkingDirectoryChange(ctx, sessionId) {
 }
 
 /** Host plugin body — register the status route and the SSE change feed. */
-function apply(ctx) {
+function apply(ctx, pluginConfig) {
 	registerSkill(ctx);
 	// DSH owns the session directory now. A `working_directory` or
 	// `create_worktree` call commits a projection change, not a file change, so
@@ -1786,39 +1778,17 @@ function apply(ctx) {
 			console.error("[dsh-git-badge] working-directory events unavailable:", error);
 		}
 	}
-	// The ranking order lives in this plugin's own settings namespace: declared
-	// with a schema so the host validates it, stored in the user's settings
-	// document, and observed live — a change applies to the next status read
-	// with no file poll and no restart. The pre-settings JSON file, when it
-	// exists, seeds the namespace as its composition BASE so an order configured
-	// before this existed survives the upgrade; it is also the fallback when the
-	// settings service is absent (a host composed without dsh-settings).
-	seedOrder();
-	if (typeof ctx.inject === "function") {
-		try {
-			ctx.inject(["settings"], async (settingsCtx) => {
-				let Schema;
-				try {
-					Schema = await config.settingsSchemaLoader();
-				} catch (error) {
-					console.error("[dsh-git-badge] schema lib unavailable; keeping the legacy order file:", error);
-					return;
-				}
-				const scope = settingsCtx.settings.register(SETTINGS_NS, orderSettingsSchema(Schema), {
-					base: { order: legacyOrderFile() }
-				});
-				currentOrder = normalizeOrder(scope.get()?.order);
-				settingsCtx.effect(() => scope.watch((next) => {
-					currentOrder = normalizeOrder(next?.order);
-				}), "dsh-git-badge: order settings");
-				settingsCtx.effect(() => () => {
-					// the namespace is gone: fall back to the boot-time seed
-					seedOrder();
-				}, "dsh-git-badge: order settings teardown");
-			});
-		} catch (error) {
-			console.error("[dsh-git-badge] settings namespace unavailable, using the legacy order file:", error);
-		}
+	// The ranking order lives in the plugin's volatile Config field. DSH
+	// validates it, projects it into the settings page, and persists each edit
+	// to the profile patch. The old JSON file is the Config default and the
+	// fallback for a host that supplies no Config.
+	const orderConfig = pluginConfig?.order;
+	if (typeof orderConfig?.get === "function") {
+		readOrder = () => normalizeOrder(orderConfig.get());
+	} else if (Array.isArray(orderConfig)) {
+		readOrder = () => normalizeOrder(orderConfig);
+	} else {
+		seedOrder();
 	}
 	// Both routes ride the authenticated /api transport: the caller is a
 	// browser peer, so the Host/Origin fence and the session cookie apply. The
@@ -2035,7 +2005,7 @@ function registerSkill(ctx) {
 	}
 }
 
-export { apply, inject, name };
+export { Config, apply, inject, name };
 
 // ---------- test-only exports ----------
 // Additive named exports; cordis reads apply/inject/name and ignores the rest.
