@@ -175,7 +175,7 @@ test("the TTL fetch is out of band: it never delays the answer", async (t) => {
 	assert.equal(first.behind, 0, "the response must not wait for the fetch");
 
 	// ...and the out-of-band fetch must announce itself so clients reconverge
-	const hit = await waitFor(() => seen.length > 0, { timeoutMs: 5000 });
+	const hit = await waitFor(() => seen.some((event) => event.path === repo.root), { timeoutMs: 5000 });
 	assert.ok(hit, "a successful background fetch must notify subscribers");
 
 	// after which the corrected count is served without another fetch

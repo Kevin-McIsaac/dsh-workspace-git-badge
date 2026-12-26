@@ -46,6 +46,7 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org/
       # never publish a red suite
+      - run: npm install --no-package-lock
       - run: npm test
       - run: npm publish --provenance --access public
         env:

@@ -23,7 +23,7 @@ this file is the npm-facing summary.
 dsh plugin --profile web add dsh-git-badge
 ```
 
-Restart the web process, refresh the browser. Requires Node ≥ 24.9, DSH 0.2.2-rc.1 or newer, and `git` on PATH. `gh`, on PATH and authenticated, is optional — it only enables the PR/CI token.
+Restart the web process, refresh the browser. Requires Node.js 24.9 or newer, DSH 0.2.2-rc.1 or newer, and `git` on PATH. The running DSH release can require a newer Node: DSH 0.3.0-rc.4 requires Node.js 24.22.3 or newer in the 24.x line, or 26.13.1 or newer. `gh`, on PATH and authenticated, is optional — it only enables the PR/CI token.
 
 **No seam patch and no CLI.** The badge reads DSH's own `workingDirectory`
 projection, so it follows the checkout a session entered without a registration

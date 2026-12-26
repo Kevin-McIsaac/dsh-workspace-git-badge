@@ -1485,19 +1485,18 @@ window.__ModuleLoader__.load({
 		};
 
 		/**
-		 * The settings card's body — Settings → Plugins → Git Badge. Reads the
-		 * bound settings scope through the store the registration injects and
-		 * writes back one field ("order") via the scope's mutate path. Styled like
-		 * this plugin's other surfaces rather than the host's card primitives,
-		 * which are not exported to plugins.
+		 * The settings page body — Settings → Git Badge, and the bundle page
+		 * under Plugins. Reads the shared Config form the registration injects
+		 * and writes back one field ("order") via the form's mutate path. Styled
+		 * like this plugin's other surfaces rather than the host's card
+		 * primitives, which are not exported to plugins.
 		 */
 		function GitBadgeOrderCard(props) {
 			const state = props.useGitBadgeOrderCard((snapshot) => snapshot);
 			const t = props.t;
-			// Local expander state, mirroring the host's plugin cards: collapsed by
-			// default, and auto-collapsed again once a save settles clean (so the
-			// card confirms itself the way its siblings do).
-			const [open, setOpen] = react.useState(false);
+			// The page opens expanded. A clean save collapses it again, so the
+			// section confirms the write the way the old plugin card did.
+			const [open, setOpen] = react.useState(true);
 			const saveStarted = react.useRef(false);
 			react.useEffect(() => {
 				if (state.saving) {
@@ -1540,10 +1539,10 @@ window.__ModuleLoader__.load({
 				}, cat);
 			});
 			// The card chrome matches the host's own plugin cards (its CSS module is
-			// not exported to plugins, so the values are reproduced inline): an <li>
+			// not exported to plugins, so the values are reproduced inline): a <section>
 			// with the bordered card, a header button that expands, and a body that
 			// carries the list and the footer actions.
-			return react_jsx_runtime.jsxs("li", {
+			return react_jsx_runtime.jsxs("section", {
 				style: open ? CARD_OPEN : CARD_CLOSED,
 				children: [
 					react_jsx_runtime.jsxs("button", {
@@ -1712,15 +1711,14 @@ window.__ModuleLoader__.load({
 				});
 			}
 
-			// The settings card (Settings → Plugins → Git Badge): the order lives
-			// in this plugin's `git-badge` settings namespace, which the node half
-			// registers; this half renders the card that edits it through the bound
-			// scope — reads from the scope snapshot, writes one field via mutate.
-			// Guarded: a host without settingsScope loses the card, never the
-			// badges.
+			// The settings page (Settings → Git Badge, and the bundle page under
+			// Plugins): the order lives in the plugin's volatile Config field, and
+			// this half edits it through the shared Config form. The page registers
+			// only while the Host serves the `git-badge` entry. Guarded: a host
+			// without configForms loses the page, never the badges.
 			if (typeof ctx.inject === "function") {
 				try {
-					ctx.inject(["settingsScope", "slots", "locale"], (scopeCtx) => {
+					ctx.inject(["configForms", "slots", "locale"], (scopeCtx) => {
 						const NS = "dsh-git-badge";
 						scopeCtx.effect(() => scopeCtx.locale.register(NS, {
 							en: {
@@ -1739,7 +1737,7 @@ window.__ModuleLoader__.load({
 								moveDown: "Move down"
 							}
 						}), "dsh-git-badge: settings locale");
-						const scope = scopeCtx.settingsScope.bind({ namespace: "git-badge" });
+						const form = scopeCtx.configForms.get("git-badge");
 						// draft === null means "mirror the stored order"; any reorder
 						// stages a copy, and only a confirmed write clears it — a
 						// rejected write leaves the draft for a retry rather than
@@ -1750,11 +1748,11 @@ window.__ModuleLoader__.load({
 						const subscribers = new Set();
 						let snapshot = null;
 						const storedOrder = () => {
-							const view = scope.getSnapshot();
+							const view = form.getSnapshot();
 							return Array.isArray(view?.value?.order) ? view.value.order : DEFAULT_ORDER;
 						};
 						const build = () => {
-							const view = scope.getSnapshot();
+							const view = form.getSnapshot();
 							const stored = storedOrder();
 							const order = draft ?? stored;
 							return {
@@ -1771,11 +1769,11 @@ window.__ModuleLoader__.load({
 							for (const listener of subscribers) listener();
 						};
 						scopeCtx.effect(() => {
-							const off = scope.subscribe(publish);
+							const off = form.subscribe(publish);
 							return () => {
 								if (typeof off === "function") off();
 							};
-						}, "dsh-git-badge: settings scope");
+						}, "dsh-git-badge: settings form");
 						publish();
 						const store = {
 							getSnapshot: () => snapshot ?? build(),
@@ -1790,20 +1788,24 @@ window.__ModuleLoader__.load({
 							saving = true;
 							failed = false;
 							publish();
+							let accepted = false;
 							try {
-								await scope.mutate([{ op: "set", path: ["order"], value: wanted }]);
+								accepted = await form.mutate([{ op: "set", path: ["order"], value: wanted }]) === true;
 							} catch (error) {
 								console.error("[dsh-git-badge] order save failed:", error);
 							}
 							saving = false;
-							if (storedOrder().join() === wanted.join()) draft = null;
+							if (accepted && storedOrder().join() === wanted.join()) draft = null;
 							else failed = true;
 							publish();
 						};
-						scopeCtx.slots.inject("settings.plugin.item", function* () {
-							yield scopeCtx.slots.register({
-								name: "settings.plugin.item",
-								key: "git-badge",
+						const t = scopeCtx.locale.bind(NS);
+						scopeCtx.effect(() => scopeCtx.configForms.whileServed(["git-badge"], () =>
+							scopeCtx.slots.inject("settings.section", () => scopeCtx.slots.register({
+								name: "settings.section",
+								id: "git-badge",
+								order: 100,
+								label: () => t("title"),
 								locale: NS,
 								inject: () => ({
 									hooks: { gitBadgeOrderCard: store },
@@ -1824,11 +1826,11 @@ window.__ModuleLoader__.load({
 										publish();
 									}
 								})
-							}, GitBadgeOrderCard);
-						});
+							}, GitBadgeOrderCard))
+						), "dsh-git-badge: settings page");
 					});
 				} catch (error) {
-					console.error("[dsh-git-badge] settings card unavailable:", error);
+					console.error("[dsh-git-badge] settings page unavailable:", error);
 				}
 			}
 

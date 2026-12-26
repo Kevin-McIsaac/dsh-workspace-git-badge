@@ -8,6 +8,23 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 Versions before 0.6.0 predate this file; their history is in `git log` and on
 npm. 0.6.0 is the first release recorded here.
 
+## [0.24.0] - 2026-12-26
+
+### Changed
+
+- **DSH 0.3.0-rc.4 support with open version ranges.** The package accepts DSH
+  0.2.2-rc.1 or newer and Node.js 24.9 or newer, with no upper bound. DSH
+  0.3.0-rc.4 still requires Node.js 24.22.3 or newer in the 24.x line, or
+  26.13.1 or newer, when DSH runs.
+- **The ranking order moves to a volatile Config field.** DSH validates the
+  `order` field, projects it through the plugin configuration form, and stores
+  edits in the profile patch. The old `~/.dsh/git-badge-next.json` file seeds
+  the Config default, so an earlier order survives the upgrade.
+- **The order page uses `settings.section`.** The client uses the `configForms`
+  service and registers its page at **Settings → Git Badge** and on the plugin
+  page under **Plugins**. It no longer uses the removed `settingsScope` service
+  or the removed `settings.plugin.item` slot.
+
 ## [0.23.0] - 2026-11-23
 
 ### Changed

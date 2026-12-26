@@ -1,6 +1,6 @@
 {
   "name": "dsh-git-badge",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "description": "Git status badges for DeepSeek Harness: an input-row chip and a sidebar session-row action glyph, on every install — no patch and no manual step. Event-driven freshness over SSE.",
   "type": "module",
   "main": "lib/index.js",
@@ -38,7 +38,7 @@
   },
   "engines": {
     "node": ">=24.9",
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+    "dsh": ">=0.2.2-rc.1"
   },
   "files": [
     "CHANGELOG.md",
@@ -51,6 +51,6 @@
     "skill/gh/SKILL.md"
   ],
   "dependencies": {
-    "@deepseek-ai/schemastery": "^3.18.2"
+    "@deepseek-ai/schemastery": "^3.20.0"
   }
 }

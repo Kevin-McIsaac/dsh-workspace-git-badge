@@ -47,10 +47,10 @@ as well.
 ## Testing
 
 See [`TESTING.md`](TESTING.md) — clean-profile boot (customer simulation) and the
-gotchas list. `cd dsh-git-badge && npm test`
-runs the whole suite (parser, real temp repositories, resolution, SSE, the
-watcher, every `gh` degradation path and the rendered surfaces) with no DSH, no
-network and no restart.
+gotchas list. In `dsh-git-badge`, run `npm install --no-package-lock` and then
+`npm test`. That runs the whole suite (parser, real temp repositories, resolution, SSE, the
+watcher, every `gh` degradation path and the rendered surfaces) with no DSH and
+no restart.
 
 # Worktrees
 
@@ -76,6 +76,8 @@ registry owns.
 
 - Node.js ≥ 24.9, `git` on PATH
 - DSH 0.2.2-rc.1 or newer with the `web` profile
+- The running DSH release can require a newer Node. DSH 0.3.0-rc.4 requires
+  Node.js 24.22.3 or newer in the 24.x line, or 26.13.1 or newer.
 - `gh` on PATH, authenticated, for the PR/CI token and the row's `merge`/`review`
   actions — otherwise those are silently absent and everything else still works
 

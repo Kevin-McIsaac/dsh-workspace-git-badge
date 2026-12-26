@@ -98,9 +98,39 @@ export const sessionsWithRunning = (running) => (select) => select({ byId: { "s-
  *    is how the card's extra fields are reached — the suite has no real pointer
  *    and no re-render, so hover is chosen at render time instead.
  */
-export function createClient({ tooltip = false, hover = false } = {}) {
+export function createClient({ tooltip = false, hover = false, settings = void 0 } = {}) {
 	const source = readFileSync(CLIENT, "utf8");
 	const injected = { data: void 0, detail: void 0 };
+	const configState = settings === void 0 ? void 0 : {
+		order: Array.isArray(settings.order) ? [...settings.order] : void 0,
+		writable: settings.writable !== false,
+		accept: settings.accept !== false,
+		mutations: [],
+		getCalls: [],
+		served: []
+	};
+	const formListeners = new Set();
+	const form = configState === void 0 ? void 0 : {
+		getSnapshot: () => ({
+			status: "ready",
+			value: configState.order === void 0 ? void 0 : { order: configState.order },
+			writable: configState.writable,
+			revision: 1
+		}),
+		subscribe: (listener) => {
+			formListeners.add(listener);
+			return () => formListeners.delete(listener);
+		},
+		mutate: async (ops) => {
+			configState.mutations.push(ops);
+			if (!configState.accept) return false;
+			for (const op of ops) {
+				if (op.op === "set" && op.path?.[0] === "order") configState.order = op.value;
+			}
+			for (const listener of [...formListeners]) listener();
+			return true;
+		}
+	};
 	// Every status-slot key the bundle asked for, in render order. A test uses
 	// this to prove a surface fetched (or did not fetch) — `undefined` means
 	// `useGitStatus` was given no target at all.
@@ -146,6 +176,7 @@ export function createClient({ tooltip = false, hover = false } = {}) {
 	);
 
 	const registered = {};
+	const registeredSpecs = {};
 	const realInfo = console.info;
 	// Diagnostics are captured rather than printed, so they are assertable instead of
 	// test noise: apply()'s boot lines, and the FIRST row render's idle-gate line —
@@ -162,16 +193,46 @@ export function createClient({ tooltip = false, hover = false } = {}) {
 	let client;
 	capture(() => {
 		client = captured.factory(fakeRequire);
-		client.apply({
-			slots: {
-				inject: (_name, callback) => { callback(); },
-				register: (spec, component) => {
-					registered[spec.name] = component;
-					return () => {};
-				},
-				spec: () => void 0
-			}
-		});
+		const disposers = [];
+		const slots = {
+			inject: (_name, callback) => callback(),
+			register: (spec, component) => {
+				registered[spec.name] = component;
+				registeredSpecs[spec.name] = spec;
+				return () => {};
+			},
+			spec: () => void 0
+		};
+		const ctx = {
+			slots,
+			inject: (names, callback) => {
+				if (names.every((name) => ctx[name] !== void 0)) callback(ctx);
+			},
+			effect: (fn) => {
+				const dispose = fn();
+				if (typeof dispose === "function") disposers.push(dispose);
+				return dispose;
+			},
+			...(configState === void 0
+				? {}
+				: {
+					locale: {
+						register: () => () => {},
+						bind: () => (key) => key
+					},
+					configForms: {
+						get: (entryId) => {
+							configState.getCalls.push(entryId);
+							return form;
+						},
+						whileServed: (names, register) => {
+							configState.served.push(...names);
+							return register(new Set(names));
+						}
+					}
+				})
+		};
+		client.apply(ctx);
 	});
 
 	// `git: true` is the node half's "this is a repository" marker; a payload that
@@ -191,6 +252,14 @@ export function createClient({ tooltip = false, hover = false } = {}) {
 		internals: client.__internals,
 		/** Every slot the bundle registered, so a test can assert the seats. */
 		slots: Object.keys(registered),
+		/** The settings page, when the fake host supplied configForms. */
+		settings: configState === void 0 ? void 0 : {
+			form,
+			mutations: configState.mutations,
+			getCalls: configState.getCalls,
+			served: configState.served,
+			spec: registeredSpecs["settings.section"]
+		},
 		/** The boot diagnostics apply() emitted, one string per console.info call. */
 		logs,
 		/** Every status-slot fetch key the bundle asked for, in render order. */
@@ -214,6 +283,19 @@ export function createClient({ tooltip = false, hover = false } = {}) {
 		rawChip(data, detail) {
 			feed(data, detail);
 			return capture(() => registered["conversation.input.left"]({ sessionId: "s-1" }));
+		},
+		/** Render the order settings page the way the renderer binds its inject face. */
+		section() {
+			const spec = registeredSpecs["settings.section"];
+			if (spec === void 0) throw new Error("the settings section is not registered");
+			const injected = spec.inject();
+			const hook = injected.hooks.gitBadgeOrderCard;
+			const props = {
+				...injected,
+				useGitBadgeOrderCard: (select) => select(hook.getSnapshot()),
+				t: (key) => key
+			};
+			return capture(() => expand(registered["settings.section"](props)));
 		}
 	};
 }

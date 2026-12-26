@@ -1,85 +1,27 @@
 /**
- * The settings namespace and the card's reorder helper.
+ * The ranking order: the Config schema, the legacy JSON fallback, and the
+ * settings page's reorder primitive.
  *
- * The card itself is host-rendered (Settings → Plugins); what this file proves
- * is the contract underneath it: the node half registers the `git-badge`
- * namespace with the category schema, seeds it from the pre-settings JSON file,
- * follows the scope live, and the client half's reorder primitive behaves.
+ * The Host order lives in a volatile Config field. DSH validates and persists
+ * that field. The client page edits the shared Config form. This file proves
+ * the schema contract, the live value read, and the legacy file seed without
+ * booting DSH.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { apply, config, nextActions, normalizeOrder, seedOrder } from "../lib/index.js";
+import { Config, apply, nextActions, normalizeOrder, seedOrder } from "../lib/index.js";
+import { fakeCtx } from "../test-support/harness.mjs";
 
-/** A schemastery-shaped stub: enough for the namespace schema to resolve. */
-function stubSchema() {
-	// schemastery chains: array(x).default(v), union(values), object({...})
-	const chained = (value, extra = {}) => ({
-		_default: value,
-		default: (next) => chained(next, extra),
-		...extra
-	});
-	return {
-		object: (fields) => ({
-			_defaults: Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field._default]))
-		}),
-		array: (inner) => chained(inner?._default ?? []),
-		union: (values) => chained(values[0], { _values: values })
-	};
-}
+const DEFAULT_ORDER = ["operation", "unmerged", "conflict", "review", "sync", "publish", "merge", "commit", "checks"];
 
-/** A fake cordis ctx: records slot/service registrations, runs inject callbacks. */
-function fakeCtx({ order } = {}) {
-	const registered = { namespaces: [], orders: [], settings: undefined };
-	const scope = {
-		get: () => ({ order: order ?? ["operation", "unmerged", "sync", "publish", "merge", "commit", "checks"] }),
-		watch: () => () => {}
-	};
-	const ctx = {
-		effect: (fn) => fn(),
-		connection: { fetch: { register: () => () => {} } },
-		workspaceRegistry: { resolve: () => void 0 },
-		inject: (names, callback) => {
-			if (!names.includes("settings")) return;
-			callback({
-				settings: {
-					register: (ns, schema, options) => {
-						registered.namespaces.push(ns);
-						registered.schemas = registered.schemas ?? [];
-						registered.schemas.push(schema);
-						registered.orders.push(options?.base?.order);
-						registered.settings = { ns, options };
-						return scope;
-					}
-				},
-				effect: (fn) => fn()
-			});
-		}
-	};
-	return { ctx, registered };
-}
-
-test("the node half registers the git-badge namespace with the category schema", async () => {
-	const home = mkdtempSync(join(tmpdir(), "dsh-git-badge-settings-"));
-	const previousHome = process.env.DSH_HOME;
-	const previousLoader = config.settingsSchemaLoader;
-	process.env.DSH_HOME = home;
-	config.settingsSchemaLoader = async () => stubSchema();
-	try {
-		const { ctx, registered } = fakeCtx();
-		apply(ctx);
-		// wait for the async inject callback to settle
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		assert.deepEqual(registered.namespaces, ["git-badge"]);
-		const schema = registered.schemas[0];
-		assert.deepEqual(schema._defaults.order, ["operation", "unmerged", "conflict", "review", "sync", "publish", "merge", "commit", "checks"]);
-	} finally {
-		config.settingsSchemaLoader = previousLoader;
-		if (previousHome === void 0) delete process.env.DSH_HOME;
-		else process.env.DSH_HOME = previousHome;
-	}
+test("Config exposes order as a volatile field with the default order", () => {
+	const field = Config.dict?.order;
+	assert.ok(field, "Config declares an order field");
+	assert.equal(field.meta?.volatile, true, "the order field is volatile");
+	assert.deepEqual(field.meta?.default, DEFAULT_ORDER, "the default order is complete");
 });
 
 test("normalizeOrder keeps an existing stored order valid and appends new categories", () => {
@@ -97,77 +39,58 @@ test("normalizeOrder keeps an existing stored order valid and appends new catego
 		["commit", "sync", "operation", "unmerged", "conflict", "review", "publish", "merge", "checks"]
 	);
 	// garbage falls back to the full default, new categories included
-	assert.deepEqual(normalizeOrder("nope"), ["operation", "unmerged", "conflict", "review", "sync", "publish", "merge", "commit", "checks"]);
+	assert.deepEqual(normalizeOrder("nope"), DEFAULT_ORDER);
 });
 
-test("a pre-settings JSON file seeds the namespace base", async () => {
+test("a pre-Config JSON file seeds the fallback order", (t) => {
 	const home = mkdtempSync(join(tmpdir(), "dsh-git-badge-legacy-"));
 	const previousHome = process.env.DSH_HOME;
-	const previousLoader = config.settingsSchemaLoader;
-	process.env.DSH_HOME = home;
-	config.settingsSchemaLoader = async () => stubSchema();
-	writeFileSync(join(home, "git-badge-next.json"), JSON.stringify({ order: ["commit", "sync"] }));
-	try {
-		const { ctx, registered } = fakeCtx();
-		apply(ctx);
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		assert.deepEqual(registered.orders[0], ["commit", "sync", "operation", "unmerged", "conflict", "review", "publish", "merge", "checks"], "the file's order, normalised, with the new categories appended");
-	} finally {
-		config.settingsSchemaLoader = previousLoader;
-		if (previousHome === void 0) delete process.env.DSH_HOME;
-		else process.env.DSH_HOME = previousHome;
-	}
-});
-
-test("the new categories are rankable: a configured order sets the row token", async () => {
-	const home = mkdtempSync(join(tmpdir(), "dsh-git-badge-review-"));
-	const previousHome = process.env.DSH_HOME;
-	const previousLoader = config.settingsSchemaLoader;
-	process.env.DSH_HOME = home;
-	config.settingsSchemaLoader = async () => stubSchema();
-	try {
-		// a dirty tree with changes requested: the default order ranks `review`
-		// above `commit`, the reverse order ranks `commit` first
-		const info = {
-			git: true,
-			upstream: "o/m",
-			stagedFiles: 1,
-			pr: { number: 9, state: "passing", review: "CHANGES_REQUESTED", open: true }
-		};
-		const { ctx } = fakeCtx({ order: ["commit", "review"] });
-		apply(ctx);
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		assert.equal(nextActions(info).rowToken, "commit", "the configured order wins, and `review` is rankable");
-	} finally {
-		config.settingsSchemaLoader = previousLoader;
-		if (previousHome === void 0) delete process.env.DSH_HOME;
-		else process.env.DSH_HOME = previousHome;
+	const { ctx, disposeAll } = fakeCtx();
+	t.after(() => {
+		disposeAll();
 		seedOrder();
-	}
-});
-
-test("a live scope order is what nextActions ranks by", async () => {
-	const home = mkdtempSync(join(tmpdir(), "dsh-git-badge-live-"));
-	const previousHome = process.env.DSH_HOME;
-	const previousLoader = config.settingsSchemaLoader;
-	process.env.DSH_HOME = home;
-	config.settingsSchemaLoader = async () => stubSchema();
-	try {
-		// default order ranks sync before commit; the namespace serves the reverse
-		const { ctx } = fakeCtx({ order: ["commit", "sync"] });
-		apply(ctx);
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		const next = nextActions({ git: true, upstream: "o/m", behind: 2, stagedFiles: 1 }).next;
-		assert.equal(next.args, "commit", "the namespace order wins once registered");
-	} finally {
-		config.settingsSchemaLoader = previousLoader;
 		if (previousHome === void 0) delete process.env.DSH_HOME;
 		else process.env.DSH_HOME = previousHome;
-	}
+	});
+	process.env.DSH_HOME = home;
+	writeFileSync(join(home, "git-badge-next.json"), JSON.stringify({ order: ["commit", "sync"] }));
+	apply(ctx);
+	const next = nextActions({ git: true, upstream: "o/m", behind: 2, stagedFiles: 1 }).next;
+	assert.equal(next.args, "commit", "the file's order wins and ranks commit first");
+});
+
+test("a live Config order is what nextActions ranks by", (t) => {
+	const { ctx, disposeAll } = fakeCtx();
+	let current = ["commit", "sync"];
+	apply(ctx, { order: { get: () => current } });
+	t.after(() => {
+		disposeAll();
+		seedOrder();
+	});
+	const info = { git: true, upstream: "o/m", behind: 2, stagedFiles: 1 };
+	assert.equal(nextActions(info).next.args, "commit", "the Config order wins");
+	current = ["sync", "commit"];
+	assert.equal(nextActions(info).next.args, "pull", "a later Config value applies without a restart");
+});
+
+test("the new categories are rankable: a configured order sets the row token", (t) => {
+	const { ctx, disposeAll } = fakeCtx();
+	apply(ctx, { order: { get: () => ["commit", "review"] } });
+	t.after(() => {
+		disposeAll();
+		seedOrder();
+	});
+	const info = {
+		git: true,
+		upstream: "o/m",
+		stagedFiles: 1,
+		pr: { number: 9, state: "passing", review: "CHANGES_REQUESTED", open: true }
+	};
+	assert.equal(nextActions(info).rowToken, "commit", "the configured order wins, and `review` is rankable");
 });
 
 // ---------------------------------------------------------------------------
-// the card's reorder primitive (client half, pure)
+// the page's reorder primitive (client half, pure)
 // ---------------------------------------------------------------------------
 
 test("moveCategory swaps neighbours, is immutable, and no-ops at the ends", async () => {
@@ -180,4 +103,24 @@ test("moveCategory swaps neighbours, is immutable, and no-ops at the ends", asyn
 	assert.deepEqual(moveCategory(order, order.length - 1, 1), order, "bottom cannot move down");
 	assert.deepEqual(moveCategory(order, 99, 1), order, "out of range is a no-op");
 	assert.deepEqual(order, ["operation", "unmerged", "sync", "publish", "merge", "commit", "checks"], "the input is never mutated");
+});
+
+test("the order page registers on settings.section and saves through configForms", async () => {
+	const { createClient, elements } = await import("../test-support/client.mjs");
+	const client = createClient({ settings: { order: ["operation", "sync", "commit"] } });
+	assert.ok(client.slots.includes("settings.section"), "the order page uses the settings section seat");
+	assert.equal(client.slots.includes("settings.plugin.item"), false, "the removed settings.plugin.item seat is not used");
+	assert.deepEqual(client.settings.getCalls, ["git-badge"], "the page reads the plugin entry's Config form");
+	assert.deepEqual(client.settings.served, ["git-badge"], "the page waits for the Host to serve that entry");
+	const before = client.section();
+	const down = elements(before).find((element) => element.type === "button" && element.props["aria-label"] === "moveDown operation");
+	assert.ok(down, "the page renders the first category with a move-down button");
+	down.props.onClick();
+	const afterMove = client.section();
+	const save = elements(afterMove).find((element) => element.type === "button" && element.props.children === "save");
+	assert.ok(save && save.props.disabled === false, "a staged reorder enables Save");
+	save.props.onClick();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.equal(client.settings.mutations.length, 1, "one write reaches the form");
+	assert.deepEqual(client.settings.mutations[0][0], { op: "set", path: ["order"], value: ["sync", "operation", "commit"] });
 });
