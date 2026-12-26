@@ -106,21 +106,51 @@ test("moveCategory swaps neighbours, is immutable, and no-ops at the ends", asyn
 });
 
 test("the order page registers on settings.section and saves through configForms", async () => {
-	const { createClient, elements } = await import("../test-support/client.mjs");
+	const { createClient, elements, text } = await import("../test-support/client.mjs");
 	const client = createClient({ settings: { order: ["operation", "sync", "commit"] } });
 	assert.ok(client.slots.includes("settings.section"), "the order page uses the settings section seat");
 	assert.equal(client.slots.includes("settings.plugin.item"), false, "the removed settings.plugin.item seat is not used");
 	assert.deepEqual(client.settings.getCalls, ["git-badge"], "the page reads the plugin entry's Config form");
 	assert.deepEqual(client.settings.served, ["git-badge"], "the page waits for the Host to serve that entry");
 	const before = client.section();
-	const down = elements(before).find((element) => element.type === "button" && element.props["aria-label"] === "moveDown operation");
+	assert.match(text(before), /resume a paused merge\/rebase/, "the English help text is rendered");
+	const down = elements(before).find((element) => element.type === "button" && element.props["aria-label"] === "Move down operation");
 	assert.ok(down, "the page renders the first category with a move-down button");
 	down.props.onClick();
 	const afterMove = client.section();
-	const save = elements(afterMove).find((element) => element.type === "button" && element.props.children === "save");
+	const save = elements(afterMove).find((element) => element.type === "button" && element.props.children === "Save");
 	assert.ok(save && save.props.disabled === false, "a staged reorder enables Save");
 	save.props.onClick();
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	assert.equal(client.settings.mutations.length, 1, "one write reaches the form");
 	assert.deepEqual(client.settings.mutations[0][0], { op: "set", path: ["order"], value: ["sync", "operation", "commit"] });
+});
+
+test("the Settings page has an English and a Chinese message for every key", async () => {
+	const { createClient } = await import("../test-support/client.mjs");
+	const messages = createClient().internals.settingsMessages;
+	assert.ok(messages, "the Settings table is exported for tests");
+	assert.deepEqual(Object.keys(messages.zh).sort(), Object.keys(messages.en).sort());
+	for (const [key, value] of Object.entries(messages.en)) {
+		assert.equal(typeof value, "string", `${key} is a string`);
+		assert.ok(value.length > 0, `${key} has English text`);
+		assert.ok(messages.zh[key].length > 0, `${key} has Chinese text`);
+	}
+});
+
+test("the Settings page speaks Chinese", async () => {
+	const { createClient, elements, text } = await import("../test-support/client.mjs");
+	const client = createClient({ settings: { order: ["operation", "sync", "commit"] }, locale: "zh" });
+	const page = client.section();
+	const body = text(page);
+	assert.match(body, /Git 徽章/, "the page title is Chinese");
+	assert.match(body, /徽章优先建议哪一类操作/, "the page description is Chinese");
+	assert.match(body, /继续暂停的合并或变基/, "the operation help is Chinese");
+	assert.match(body, /拉取，或变基并在确认后强制推送/, "the sync help is Chinese");
+	assert.match(body, /暂存并提交工作区的改动/, "the commit help is Chinese");
+	const down = elements(page).find((element) => element.type === "button" && element.props["aria-label"] === "下移 操作");
+	assert.ok(down, "the move-down label is Chinese");
+	const save = elements(page).find((element) => element.type === "button" && element.props.children === "保存");
+	assert.ok(save, "the save button is Chinese");
+	assert.equal(client.settings.spec.label(), "Git 徽章", "the section label is Chinese");
 });

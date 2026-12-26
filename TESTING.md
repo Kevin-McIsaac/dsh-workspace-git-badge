@@ -254,8 +254,8 @@ the checkout and the pull request rides upstream's own
   the `/gh setup` safety rules. In a session whose folder is not a repository,
   confirm the chip says `set up git` and the hover card names the issue. The
   `/gh setup` live proof needs a real agent turn and a user who answers yes.
-  Badge text follows the DSH locale in English and Chinese; the Settings page
-  remains English.
+  Badge text and the Settings page follow the DSH locale in English and
+  Chinese.
 - **Click-to-act or badge locale changed** → the suite covers the sender (a fake
   prompt records `/gh <args>`), the send-state mapping, and every server action
   key in both language tables. The live proof needs a click in a hover card with

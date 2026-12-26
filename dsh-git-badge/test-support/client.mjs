@@ -165,7 +165,7 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 		? makeLocaleService(locale)
 		: configState === void 0
 			? void 0
-			: { register: () => () => {}, bind: () => (key) => key };
+			: makeLocaleService("en");
 	const prompts = [];
 	const promptResult = sessions !== null && typeof sessions === "object" && sessions.result !== void 0 ? sessions.result : { ok: true };
 	const sessionsService = sessions === void 0 || sessions === false
@@ -344,10 +344,11 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 			if (spec === void 0) throw new Error("the settings section is not registered");
 			const injected = spec.inject();
 			const hook = injected.hooks.gitBadgeOrderCard;
+			const t = localeService === void 0 ? (key) => key : localeService.bind(spec.locale ?? "dsh-git-badge");
 			const props = {
 				...injected,
 				useGitBadgeOrderCard: (select) => select(hook.getSnapshot()),
-				t: (key) => key
+				t
 			};
 			return capture(() => expand(registered["settings.section"](props)));
 		}

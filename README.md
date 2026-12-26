@@ -18,7 +18,7 @@ awareness directly into your workflow:
 
 ![Dark-mode sidebar session rows: a green tick in the trailing strip for a merge-ready pull request, a red cross for failing CI, and an in-sync disc when there is nothing to do](docs/images/session-rows.svg)
 
-3. **Setup and health states**: the badge stays visible when the folder is not a git repository yet, or when `git` cannot run. A setup gear opens a card that names the missing piece: a repository, your name and email, a remote, or a missing or logged-out `gh`. Blocking setup (no repository, missing `git`, missing identity) leads the next action; a missing remote or GitHub login stays a hint. The `/gh setup` verb guides each fix and asks before it changes anything. All badge labels and explanations are available in English and Chinese.
+3. **Setup and health states**: the badge stays visible when the folder is not a git repository yet, or when `git` cannot run. A setup gear opens a card that names the missing piece: a repository, your name and email, a remote, or a missing or logged-out `gh`. Blocking setup (no repository, missing `git`, missing identity) leads the next action; a missing remote or GitHub login stays a hint. The `/gh setup` verb guides each fix and asks before it changes anything. All badge labels, explanations, and Settings page text are available in English and Chinese.
 
 The chip and the row update within seconds of any commit, checkout, stage or file
 edit — including inside a linked  [worktree](#Worktrees) for safe isolation of parallel dhs working session.
