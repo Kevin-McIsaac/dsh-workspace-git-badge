@@ -48,6 +48,99 @@ window.__ModuleLoader__.load({
 		const Tooltip = primitives === null ? void 0 : primitives.Tooltip;
 
 		/**
+		 * Setup/health strings. They are the first badge text with a locale table;
+		 * the existing tokens stay English until a later localization pass. The
+		 * dictionary lives under its own namespace, so it cannot collide with the
+		 * settings page's table.
+		 */
+		const BADGE_NS = "dsh-git-badge-ui";
+		const SETUP_MESSAGES = {
+			en: {
+				"setup.action": "setup",
+				"setup.chip": "set up git",
+				"setup.label": "setup",
+				"setup.what": "finish the git setup",
+				"setup.hint": "use /gh setup to fix this",
+				"setup.aria": "git action: setup",
+				"setup.why.not-repository": "this folder is not a git repository yet",
+				"setup.why.git-unavailable": "git is unavailable",
+				"setup.why.identity-missing": "git needs {missing} before a commit",
+				"setup.why.no-remote": "this repository has no remote",
+				"setup.why.gh-missing": "the GitHub CLI is not installed",
+				"setup.why.gh-signed-out": "the GitHub CLI is not logged in",
+				"command.description": "git/gh actions for this checkout — push, pull, pr, commit, checks, setup"
+			},
+			zh: {
+				"setup.action": "配置",
+				"setup.chip": "配置 Git",
+				"setup.label": "配置",
+				"setup.what": "完成 Git 配置",
+				"setup.hint": "运行 /gh setup 来修复",
+				"setup.aria": "Git 操作：配置",
+				"setup.why.not-repository": "此文件夹还不是 Git 仓库",
+				"setup.why.git-unavailable": "Git 不可用",
+				"setup.why.identity-missing": "提交前需要设置 {missing}",
+				"setup.why.no-remote": "此仓库没有远程仓库",
+				"setup.why.gh-missing": "未安装 GitHub CLI",
+				"setup.why.gh-signed-out": "GitHub CLI 未登录",
+				"command.description": "此工作区的 Git/GitHub 操作：推送、拉取、PR、提交、检查、配置"
+			}
+		};
+
+		function formatMessage(template, params) {
+			if (typeof params !== "object" || params === null) return template;
+			return template.replace(/\{(\w+)\}/gu, (match, name) => (name in params ? String(params[name]) : match));
+		}
+
+		let translate = (key, params) => formatMessage(SETUP_MESSAGES.en[key] ?? key, params);
+		const t = (key, params) => translate(key, params);
+
+		/** Every setup issue on a response, empty when the checkout is healthy. */
+		function setupIssues(info) {
+			return Array.isArray(info?.setup?.issues) ? info.setup.issues : [];
+		}
+
+		/** The localized reason for one issue. Unknown codes fall back to the code. */
+		function setupIssueReason(issue) {
+			if (issue === void 0 || issue === null) return void 0;
+			const key = "setup.why." + String(issue.code);
+			let reason = t(key);
+			if (reason === key) reason = String(issue.code);
+			if (issue.code === "identity-missing") {
+				const missing = Array.isArray(issue.missing) && issue.missing.length > 0 ? issue.missing.join(", ") : "user.name, user.email";
+				reason = t(key, { missing });
+			}
+			return reason;
+		}
+
+		/** The blocking issue wins; otherwise the first setup issue is the reason. */
+		function setupReason(info) {
+			const issues = setupIssues(info);
+			return setupIssueReason(issues.find((issue) => issue.blocking === true) ?? issues[0]);
+		}
+
+		/** The card's setup row: every issue, then the /gh setup hint. */
+		function setupCardValue(info) {
+			const issues = setupIssues(info).map(setupIssueReason).filter((reason) => typeof reason === "string" && reason !== "");
+			if (issues.length === 0) return void 0;
+			issues.push(t("setup.hint"));
+			return issues.join(" \u00B7 ");
+		}
+
+		function actionLabel(token) {
+			return token === "setup" ? t("setup.action") : token;
+		}
+
+		function actionAria(token) {
+			return token === "setup" ? t("setup.aria") : "git action: " + token;
+		}
+
+		/** A setup action's sentence is localized from its issue, not from server prose. */
+		function actionWhat(action) {
+			return action?.args === "setup" ? t("setup.what") : action?.what;
+		}
+
+		/**
 		 * Module-level git-status cache. Entries are invalidated by SSE events,
 		 * never by age — and BOUNDED, because a long-lived tab opens and closes
 		 * many sessions and nothing else removes an entry. When the cap is
@@ -214,7 +307,8 @@ window.__ModuleLoader__.load({
 		 * gate for `clean`, and the labels.
 		 */
 		function ghSkillActions(info) {
-			if (info === void 0 || info === null || info.git !== true) return [];
+			if (info === void 0 || info === null) return [];
+			if (info.git !== true && setupIssues(info).length === 0) return [];
 			return Array.isArray(info.actions) ? info.actions : [];
 		}
 
@@ -440,7 +534,8 @@ window.__ModuleLoader__.load({
 			resolve: "!",
 			"fix CI": "\u2717",
 			review: "\u25C6",
-			commit: "\u271A"
+			commit: "\u271A",
+			setup: "\u2699"
 		};
 
 		/**
@@ -594,13 +689,14 @@ window.__ModuleLoader__.load({
 			const info = useGitStatus(sessionId === void 0 ? void 0 : { kind: "session", id: sessionId }, { pr: true, enabled: !running });
 			reportIdleGate(typeof useSessions === "function");
 			if (running) return null;
-			if (sessionId === void 0 || info === void 0 || info.git !== true) return null;
+			if (sessionId === void 0 || info === void 0) return null;
+			if (info.git !== true && setupIssues(info).length === 0) return null;
 			const token = info.rowToken;
 			if (typeof token === "string" && token !== "") {
 				const colour = SEVERITY_FILL[info.rowSeverity];
 				return react_jsx_runtime.jsx("span", {
 					role: "img",
-					"aria-label": "git action: " + token,
+					"aria-label": actionAria(token),
 					style: { ...META_STYLE, ...(colour === void 0 ? {} : { color: colour }), ...GLYPH_TEXT, display: "inline-flex", alignItems: "center" },
 					children: actionGlyphNode(token)
 				});
@@ -670,7 +766,8 @@ window.__ModuleLoader__.load({
 		function actionRow(info) {
 			const token = info?.rowToken;
 			if (typeof token !== "string" || token === "") return void 0;
-			const why = typeof info.rowTokenWhy === "string" && info.rowTokenWhy !== "" ? info.rowTokenWhy : void 0;
+			const serverWhy = typeof info.rowTokenWhy === "string" && info.rowTokenWhy !== "" ? info.rowTokenWhy : void 0;
+			const why = token === "setup" ? (setupReason(info) ?? serverWhy) : serverWhy;
 			const colour = SEVERITY_FILL[info.rowSeverity];
 			const value = [];
 			if (DRAWN_ICONS[token] !== void 0 || ACTION_GLYPH[token] !== void 0) {
@@ -681,7 +778,7 @@ window.__ModuleLoader__.load({
 				}, "action-glyph"));
 				value.push(" ");
 			}
-			value.push(token + (why === void 0 ? "" : " \u2014 " + why));
+			value.push(actionLabel(token) + (why === void 0 ? "" : " \u2014 " + why));
 			return value;
 		}
 
@@ -723,7 +820,8 @@ window.__ModuleLoader__.load({
 		 */
 		function SessionGitDetail({ sessionId }) {
 			const info = useGitStatus(sessionId === void 0 ? void 0 : { kind: "session", id: sessionId }, { pr: true });
-			if (info === void 0 || info.git !== true) return null;
+			if (info === void 0) return null;
+			if (info.git !== true && setupIssues(info).length === 0) return null;
 			const rows = [];
 			const add = (label, value) => addRow(rows, label, value);
 			// The HEADER, the shape the chip card leads with: the same sentence from
@@ -731,18 +829,21 @@ window.__ModuleLoader__.load({
 			// differently, and the sentence gains the 62px label column's width.
 			const header = actionHeader(info);
 			if (header !== void 0) rows.push(header);
-			if (info.isWorktree === true) {
-				// WHICH tree, not just that there is one: the row's glyph cannot say
-				// it, and the branch is ordinary for a main checkout.
-				const name = typeof info.worktreeName === "string" ? info.worktreeName : "";
-				add("checkout", name === "" ? String(info.branch) : name + " on " + info.branch);
+			add(t("setup.label"), setupCardValue(info));
+			if (info.git === true) {
+				if (info.isWorktree === true) {
+					// WHICH tree, not just that there is one: the row's glyph cannot say
+					// it, and the branch is ordinary for a main checkout.
+					const name = typeof info.worktreeName === "string" ? info.worktreeName : "";
+					add("checkout", name === "" ? String(info.branch) : name + " on " + info.branch);
+				}
+				// The dirty breakdown, so a higher-ranked token cannot hide uncommitted
+				// work. formatFileBreakdown says "clean" when there is none; a clean row
+				// keeps its short card.
+				const changes = formatFileBreakdown(info);
+				if (changes !== "clean") add("changes", changes);
+				add("pull request", formatPrDetail(info.pr));
 			}
-			// The dirty breakdown, so a higher-ranked token cannot hide uncommitted
-			// work. formatFileBreakdown says "clean" when there is none; a clean row
-			// keeps its short card.
-			const changes = formatFileBreakdown(info);
-			if (changes !== "clean") add("changes", changes);
-			add("pull request", formatPrDetail(info.pr));
 			if (rows.length === 0) return null;
 			// The row's hover card is upstream's FIXED-WIDTH box: HoverCard.module.css
 			// pins `.card` to 244px. `width: max-content` (CARD_CONTAINER) would
@@ -1075,8 +1176,12 @@ window.__ModuleLoader__.load({
 				// git-comment convention: the invocation, two spaces, then "# "
 				// plus what it does. The marker makes the one actionable line findable
 				// among the detail rows.
-				add("next step", "\u25B8 /gh " + topAction.args + "  # " + topAction.what);
+				add("next step", "\u25B8 /gh " + topAction.args + "  # " + actionWhat(topAction));
 			}
+			// Setup health is shown for a repository and for a folder that is not a
+			// repository yet. The latter has no branch or counts to add below.
+			add(t("setup.label"), setupCardValue(data));
+			if (data.git !== true) return rows;
 			// The branch lineage rows (branch, upstream, sync, pull request) moved
 			// to the branch NAME's hover — the card is the checkout's verdict, not
 			// the branch's CV. The branch name is also the chip's own text, so a
@@ -1115,7 +1220,7 @@ window.__ModuleLoader__.load({
 		function ChipCard({ info, detail }) {
 			const data = detail === void 0 ? info : detail;
 			const rows = statusRows(info, detail);
-			const lineage = lineageRows(data);
+			const lineage = data.git === true ? lineageRows(data) : [];
 			return react_jsx_runtime.jsx("div", {
 				style: CARD_CONTAINER,
 				children: [
@@ -1167,7 +1272,7 @@ window.__ModuleLoader__.load({
 			return react_jsx_runtime.jsx("span", {
 				key: "glyph",
 				role: "img",
-				"aria-label": "git action: " + token,
+				"aria-label": actionAria(token),
 				style: { color: SEVERITY_FILL[info.rowSeverity] ?? META_STYLE.color, flex: "none", ...GLYPH_TEXT, display: "inline-flex", alignItems: "center" },
 				children: actionGlyphNode(token)
 			});
@@ -1429,7 +1534,18 @@ window.__ModuleLoader__.load({
 			// own value matches, so hovering one link never underlines the other.
 			const [hoveredLink, setHoveredLink] = react.useState(null);
 			const detail = useGitStatus(target, { pr: true, detail: true, enabled: hovered });
-			if (info === void 0 || info.git !== true) return null;
+			if (info === void 0) return null;
+			if (info.git !== true) {
+				if (setupIssues(info).length === 0) return null;
+				const setupGlyph = chipGlyphNode(info);
+				const setupBody = react_jsx_runtime.jsxs("span", {
+					onPointerEnter: () => setHovered(true),
+					style: { display: "inline-flex", alignItems: "center", gap: "6px", flex: "none", cursor: "default" },
+					children: [setupGlyph, react_jsx_runtime.jsx("span", { children: t("setup.chip") })]
+				}, "setup-chip");
+				const setupHover = withTooltip(setupBody, () => react_jsx_runtime.jsx(ChipCard, { info, detail }), 600);
+				return chipAssemble(setupHover, "", null, null);
+			}
 
 			const tokenGlyph = chipGlyphNode(info);
 			// The branch name links to the compare view (base...branch). Vouched http(s)
@@ -1619,6 +1735,27 @@ window.__ModuleLoader__.load({
 		 * `{ sessionId }` and deliberately ignore the cwd they may also be given.
 		 */
 		function apply(ctx) {
+			// The setup/health strings are the first badge text with a locale table.
+			// Registered at apply time; a host without a locale service keeps the
+			// English fallback. Other badge text stays English until a later pass.
+			if (typeof ctx.inject === "function") {
+				try {
+					ctx.inject(["locale"], (scopeCtx) => {
+						scopeCtx.effect(() => {
+							try {
+								const dispose = scopeCtx.locale.register(BADGE_NS, SETUP_MESSAGES);
+								translate = scopeCtx.locale.bind(BADGE_NS);
+								return dispose;
+							} catch (error) {
+								console.error("[dsh-git-badge] UI locale unavailable:", error);
+								return () => {};
+							}
+						}, "dsh-git-badge: ui locale");
+					});
+				} catch (error) {
+					console.error("[dsh-git-badge] UI locale unavailable:", error);
+				}
+			}
 			// The /gh command contribution (the (+) commands menu): the state-aware
 			// entry point to the gh skill. available() gates on the cached git
 			// status; options() lists only the sub-actions the checkout justifies;
@@ -1638,13 +1775,15 @@ window.__ModuleLoader__.load({
 						// time (candidates: contribution.description()) — a string throws
 						// TypeError on every candidates pass and kills the whole menu,
 						// (+) button included
-						description: () => "git/gh actions for this checkout — push, pull, pr, commit, checks",
+						description: () => t("command.description"),
 						available: (session) => {
 							// called during the host's menu build — a throw here kills the
 							// whole menu, so it degrades to "hidden" instead
 							try {
 								const query = targetQuery({ kind: "session", id: session?.sessionId }, { pr: true });
-								return query !== void 0 && GIT_CACHE.get(query)?.data?.git === true;
+								if (query === void 0) return false;
+								const data = GIT_CACHE.get(query)?.data;
+								return data?.git === true || setupIssues(data).length > 0;
 							} catch (error) {
 								console.error("[dsh-git-badge] /gh available failed:", error);
 								return false;
@@ -1666,7 +1805,7 @@ window.__ModuleLoader__.load({
 									const actions = ghSkillActions(info);
 									return actions.map((action) => ({
 										label: "/gh " + action.args,
-										detail: action.why,
+										detail: action.args === "setup" ? setupReason(info) : action.why,
 										args: action.args,
 										...action.danger === true ? { confirmation: cleanGate() } : {}
 									}));
@@ -1841,6 +1980,7 @@ window.__ModuleLoader__.load({
 			ctx.slots.inject("sidebar.session.row.trailing", () => ctx.slots.register({
 				name: "sidebar.session.row.trailing",
 				id: "git-badge-row-token",
+				locale: BADGE_NS,
 				order: 100
 			}, RowTokenGlyph));
 			// The row is ALREADY a HoverCard anchor upstream, so a glyph that opened
@@ -1849,7 +1989,8 @@ window.__ModuleLoader__.load({
 			// itself (sidebar.session.row.hover) — no request of its own.
 			ctx.slots.inject("sidebar.session.row.hover", () => ctx.slots.register({
 				name: "sidebar.session.row.hover",
-				id: "git-badge-row-detail"
+				id: "git-badge-row-detail",
+				locale: BADGE_NS
 			}, SessionGitDetail));
 			// Input-row chip: upstream additive slot rendered in the input bar's
 			// leading cluster, right after the access picker — the git state sits
@@ -1860,6 +2001,7 @@ window.__ModuleLoader__.load({
 			ctx.slots.inject("conversation.input.left", () => ctx.slots.register({
 				name: "conversation.input.left",
 				id: "git-badge-chip",
+				locale: BADGE_NS,
 				inject: (sessionId) => ({ sessionId })
 			}, ComposerGitChip));
 			// No seam, no apply step: the trailing seat and the hover seat are both

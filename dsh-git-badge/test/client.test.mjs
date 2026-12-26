@@ -27,6 +27,7 @@ const TOKENS = [
 	["fix CI", "\u2717", "error"],
 	["review", "\u25C6", "warn"],
 	["commit", "\u271A", "business"],
+	["setup", "\u2699", "warn"],
 	["merge", null, "success"],
 	["sync", null, "business"],
 	["pull", null, "business"],
@@ -514,4 +515,3 @@ test("RowTokenGlyph hides while the session runs a turn", () => {
 	assert.equal(hasSvg(client.rowToken(withToken("push"), { useSessions: sessionsWithRunning(false) })), true, "the arrow while idle");
 	assert.equal(client.rowToken(withToken("push"), { useSessions: sessionsWithRunning(true) }), null, "nothing during a turn");
 });
-

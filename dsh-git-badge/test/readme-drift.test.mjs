@@ -25,6 +25,8 @@ const CLAIMS = [
 	["the trailing-strip seat", /sidebar\.session\.row\.trailing/],
 	["the hover-card seat", /sidebar\.session\.row\.hover/],
 	["the hover example", /↑ push — no upstream configured/],
+	["the setup state", /setup and health/i],
+	["the setup command", /\/gh setup/],
 	["the no-patch statement", /(no|nothing to) (seam )?patch/i],
 	["the working-directory source", /working directory|workingDirectory/i]
 ];
@@ -56,7 +58,7 @@ test("neither README presents the retired checkout CLI as a step to run", () => 
 
 test("the package README lists the row token vocabulary", () => {
 	// The npm page is the reference a user reads for the row's words.
-	const TOKENS = ["resume", "resolve", "sync", "pull", "update", "push", "merge", "commit", "review", "fix CI", "in sync"];
+	const TOKENS = ["setup", "resume", "resolve", "sync", "pull", "update", "push", "merge", "commit", "review", "fix CI", "in sync"];
 	for (const token of TOKENS) {
 		assert.ok(PKG.includes(token), `the package README must list the token ${token}`);
 	}

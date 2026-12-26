@@ -64,6 +64,33 @@ export function children(element) {
 }
 
 /**
+ * A small locale service for the bundle: it keeps registered dictionaries and
+ * resolves a namespace for one active language, with English as the fallback.
+ * `bind` returns a live function, like the host service.
+ */
+function makeLocaleService(language) {
+	const dictionaries = new Map();
+	const lookup = (ns, key) => {
+		const tables = dictionaries.get(ns) ?? {};
+		const table = tables[language] ?? tables.en ?? {};
+		return table[key] ?? tables.en?.[key] ?? key;
+	};
+	return {
+		register: (ns, dicts) => {
+			dictionaries.set(ns, { ...(dictionaries.get(ns) ?? {}), ...dicts });
+			return () => {};
+		},
+		bind: (ns) => (key, params) => {
+			let template = lookup(ns, key);
+			if (typeof params === "object" && params !== null) {
+				template = template.replace(/\{(\w+)\}/gu, (match, name) => (name in params ? String(params[name]) : match));
+			}
+			return template;
+		}
+	};
+}
+
+/**
  * The label/value rows of a card body, in order: [{ label, value }].
  *
  * A row is recognised by its shape — a div of exactly two children whose first
@@ -98,7 +125,7 @@ export const sessionsWithRunning = (running) => (select) => select({ byId: { "s-
  *    is how the card's extra fields are reached — the suite has no real pointer
  *    and no re-render, so hover is chosen at render time instead.
  */
-export function createClient({ tooltip = false, hover = false, settings = void 0 } = {}) {
+export function createClient({ tooltip = false, hover = false, settings = void 0, locale = void 0 } = {}) {
 	const source = readFileSync(CLIENT, "utf8");
 	const injected = { data: void 0, detail: void 0 };
 	const configState = settings === void 0 ? void 0 : {
@@ -131,6 +158,11 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 			return true;
 		}
 	};
+	const localeService = locale !== void 0
+		? makeLocaleService(locale)
+		: configState === void 0
+			? void 0
+			: { register: () => () => {}, bind: () => (key) => key };
 	// Every status-slot key the bundle asked for, in render order. A test uses
 	// this to prove a surface fetched (or did not fetch) — `undefined` means
 	// `useGitStatus` was given no target at all.
@@ -213,13 +245,10 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 				if (typeof dispose === "function") disposers.push(dispose);
 				return dispose;
 			},
+			...(localeService === void 0 ? {} : { locale: localeService }),
 			...(configState === void 0
 				? {}
 				: {
-					locale: {
-						register: () => () => {},
-						bind: () => (key) => key
-					},
 					configForms: {
 						get: (entryId) => {
 							configState.getCalls.push(entryId);

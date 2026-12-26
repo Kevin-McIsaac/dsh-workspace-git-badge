@@ -1,7 +1,7 @@
 ---
 name: gh
-description: Git and GitHub operations for the current checkout, driven by an invocation argument — /gh push, /gh pr, /gh pull, /gh commit, /gh checks <n>, or bare /gh to do the single highest-priority next action.
-whenToUse: When the user picks a git action from the commands menu (/gh push, /gh pr, …) or asks to sync, publish, or open a pull request for the checkout they are working in.
+description: Git and GitHub operations for the current checkout, driven by an invocation argument — /gh push, /gh pr, /gh pull, /gh commit, /gh checks <n>, /gh setup, or bare /gh to do the single highest-priority next action.
+whenToUse: When the user picks a git action from the commands menu (/gh push, /gh pr, /gh setup, …) or asks to sync, publish, set up, or open a pull request for the checkout they are working in.
 ---
 
 # gh — git/GitHub actions for this checkout
@@ -27,7 +27,7 @@ unstaged / untracked / unmerged), plus any in-progress operation marker
 ## Sub-commands
 
 - **`/gh next`** (or bare `/gh`) — do the single highest-priority action, first
-  match wins: resume a paused operation (`git merge --continue`,
+  match wins: a setup blocker first (see `/gh setup`), resume a paused operation (`git merge --continue`,
   `git rebase --continue`, …; a squash merge concludes with `git commit`);
   resolve unmerged files only WITH the user; `git pull --ff-only` when behind;
   `git push -u origin <branch>` when there is no upstream OR the upstream names
@@ -43,6 +43,31 @@ unstaged / untracked / unmerged), plus any in-progress operation marker
   `review` `CHANGES_REQUESTED` (address the review), or `review`
   `REVIEW_REQUIRED` (wait for the reviewer). Report which PR it is and what
   it needs; do not invent a command for it.
+
+- **`/gh setup`** — find and fix the missing pieces of a git setup, one at a
+  time. If `git` itself cannot run, tell the user to install Git
+  (https://git-scm.com/downloads) and stop. Do not try to install it yourself.
+  Otherwise establish state first with the status call, then check `git config --get
+  user.name`, `git config --get user.email`, `git remote -v`, and (only when
+  `origin` looks like GitHub) `gh auth status`. Report every missing piece in
+  plain words, with the exact command you propose for each. Run a fix only after
+  an explicit yes for that item. Never guess a name, an email or a remote URL.
+  - **No repository:** ask, then run `git init` (do not commit, add a remote, or
+    choose a branch on the user's behalf without a separate yes).
+  - **Missing identity:** ask for the name and email. Ask whether to set them in
+    this repository only or in the user's global git config. Run `git config`
+    with the values the user gives. Do not derive them from the OS user, a
+    previous commit, or an email domain.
+  - **No remote:** ask for the remote URL (or offer `gh repo create` only after
+    the user asks for a new GitHub repository). Run `git remote add origin
+    <url>` only with the URL the user supplies.
+  - **Missing or logged-out `gh`:** give the install link
+    (https://cli.github.com/) or tell the user to run `gh auth login` in their
+    own terminal. The login is interactive, so do not start it yourself. Never
+    ask the user to paste a token or password into the conversation.
+
+  After each fix, re-run the check and report what changed. If the user says no,
+  stop and leave that item open.
 
 - **`/gh push`** — `git push` when the upstream shares the branch name. If there
   is no upstream, OR the upstream names a different branch (a feature branch
@@ -142,6 +167,8 @@ the `gh-pr` skill; hand off rather than improvise a lifecycle.
 - Never `git reset --hard`, `git clean`, `git checkout -- .`, `git push
   --force` (plain), or any history rewrite without an explicit user yes —
   `/gh clean`'s dry run and verbatim quote come before any `git clean -f`.
+- Never `git init`, set `user.name` or `user.email`, add a remote, or run an
+  interactive login without the user's explicit yes for that item.
 - `GIT_TERMINAL_PROMPT=0` on network commands so a missing credential fails
   fast instead of hanging.
 - One operation per invocation; report the outcome, then stop.

@@ -34,8 +34,12 @@ function stubPr(t, { stdout = null, missing = false, timeout = false, gate } = {
 		if (stdout !== null) return Promise.resolve({ stdout });
 		return Promise.resolve({ stdout: null, exitCode: 1 });
 	};
+	// Setup health uses its own seam; keep the PR tests focused on the PR read
+	// and out of the real `gh` CLI.
+	config.ghHealthRunner = () => Promise.resolve({ stdout: null, exitCode: 1 });
 	t.after(() => {
 		config.prRunner = null;
+		config.ghHealthRunner = null;
 	});
 	return calls;
 }
