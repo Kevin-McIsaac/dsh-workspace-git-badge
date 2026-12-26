@@ -1677,13 +1677,15 @@ window.__ModuleLoader__.load({
 		 * is the element that always exists — so a clean checkout, which has no
 		 * glyph, still opens the card from its branch name.
 		 */
-		function ChipCard({ info, detail, sessionId, useSessions, bounded }) {
+		function ChipCard({ info, detail, sessionId, useSessions, bounded, measure }) {
 			const data = detail === void 0 ? info : detail;
 			const rows = statusRows(info, detail, sessionId, useSessions);
 			const lineage = data.git === true ? lineageRows(data) : [];
-			const container = bounded === true
-				? { ...CARD_CONTAINER, width: "100%", maxWidth: "100%", maxHeight: "min(70vh, 420px)", overflowY: "auto" }
-				: CARD_CONTAINER;
+			const container = measure === true
+				? { ...CARD_CONTAINER, width: "max-content", maxWidth: "100%", padding: "12px 16px", boxSizing: "border-box" }
+				: bounded === true
+					? { ...CARD_CONTAINER, width: "100%", maxWidth: "100%", padding: "12px 16px", boxSizing: "border-box", maxHeight: "min(55vh, 360px)", overflowY: "auto" }
+					: CARD_CONTAINER;
 			return react_jsx_runtime.jsx("div", {
 				style: container,
 				children: [
@@ -1724,11 +1726,37 @@ window.__ModuleLoader__.load({
 		}
 
 		/**
-		 * The chip's leading card. When the shell also seeds HoverCard and the
-		 * sessions service gives the card an action, use the interactive card so the
-		 * pointer may rest on it. Otherwise keep the read-only Tooltip fallback.
+		 * A hidden measurement copy of the card. The preview card reads this
+		 * element's width and subtracts its 24px insets, so the card follows the
+		 * content. The cap is 360px after the insets. The outer span is zero-size
+		 * and clips the copy, so it adds no layout or scroll area.
 		 */
-		function withChipCard(anchor, info, detail, sessionId, useSessions) {
+		function cardWidthAnchor(ref, content) {
+			if (content === void 0 || content === null) return null;
+			return react_jsx_runtime.jsx("span", {
+				"aria-hidden": true,
+				style: { position: "absolute", left: 0, top: 0, width: 0, height: 0, overflow: "hidden", visibility: "hidden", pointerEvents: "none" },
+				children: react_jsx_runtime.jsx("span", {
+					ref,
+					style: { display: "block", width: "max-content", maxWidth: "min(360px, calc(100vw - 112px))", padding: "0 24px", boxSizing: "content-box" },
+					children: content
+				})
+			}, "card-width-anchor");
+		}
+
+		/** The hidden measurement card, only while the interactive card can open. */
+		function measureChipCard(info, detail, sessionId, useSessions, hovered) {
+			if (hovered !== true || HoverCard === void 0 || typeof sendGhAction !== "function") return null;
+			return react_jsx_runtime.jsx(ChipCard, { info, detail, sessionId, useSessions, measure: true });
+		}
+
+		/**
+		 * The chip's leading card. When the shell also seeds HoverCard and the
+		 * sessions service gives the card an action, use the interactive preview
+		 * card so the pointer may rest on it and the text has room. Otherwise keep
+		 * the read-only Tooltip fallback.
+		 */
+		function withChipCard(anchor, info, detail, sessionId, useSessions, widthAnchorRef) {
 			const interactive = HoverCard !== void 0 && typeof sendGhAction === "function";
 			const content = react_jsx_runtime.jsx(ChipCard, { info, detail, sessionId, useSessions, bounded: interactive });
 			if (interactive) {
@@ -1736,8 +1764,8 @@ window.__ModuleLoader__.load({
 					anchor,
 					content,
 					openDelayMs: 600,
-					surface: "theme",
-					side: "start"
+					variant: "preview",
+					widthAnchorRef
 				});
 			}
 			return withTooltip(anchor, () => content, 600);
@@ -1820,10 +1848,11 @@ window.__ModuleLoader__.load({
 		 * the branch name — wrapped in the one hover card. It is the chip card's ONLY
 		 * anchor: pointer rest here enables the detail=1 fetch.
 		 */
-		function chipLeadingHover(info, detail, tokenGlyph, branchInner, isBranchLink, setHovered, sessionId, useSessions) {
+		function chipLeadingHover(info, detail, tokenGlyph, branchInner, isBranchLink, setHovered, sessionId, useSessions, widthAnchorRef, hovered) {
+			const measure = measureChipCard(info, detail, sessionId, useSessions, hovered);
 			const anchor = react_jsx_runtime.jsx("span", {
 				onPointerEnter: () => setHovered(true),
-				style: { display: "inline-flex", alignItems: "center", gap: "6px", flex: "none", cursor: isBranchLink ? "pointer" : "default" },
+				style: { position: "relative", display: "inline-flex", alignItems: "center", gap: "6px", flex: "none", cursor: isBranchLink ? "pointer" : "default" },
 				children: [tokenGlyph, react_jsx_runtime.jsx("span", {
 					key: "branch",
 					// A flex row aligns the branch name, the worktree tree and the sync
@@ -1831,9 +1860,9 @@ window.__ModuleLoader__.load({
 					// the tree; without it the tree touches the branch text.
 					style: { display: "inline-flex", alignItems: "center", gap: "4px" },
 					children: branchInner
-				})]
+				}), cardWidthAnchor(widthAnchorRef, measure)]
 			});
-			return withChipCard(anchor, info, detail, sessionId, useSessions);
+			return withChipCard(anchor, info, detail, sessionId, useSessions, widthAnchorRef);
 		}
 
 		/**
@@ -2013,6 +2042,8 @@ window.__ModuleLoader__.load({
 			// booleans: "branch" | "pr" | null. The anchor underlines only when its
 			// own value matches, so hovering one link never underlines the other.
 			const [hoveredLink, setHoveredLink] = react.useState(null);
+			// The interactive chip card sizes itself from this hidden wide anchor.
+			const cardWidthRef = react.useRef(null);
 			const detail = useGitStatus(target, { pr: true, detail: true, enabled: hovered });
 			if (info === void 0) return null;
 			if (info.git !== true) {
@@ -2020,10 +2051,10 @@ window.__ModuleLoader__.load({
 				const setupGlyph = chipGlyphNode(info);
 				const setupBody = react_jsx_runtime.jsxs("span", {
 					onPointerEnter: () => setHovered(true),
-					style: { display: "inline-flex", alignItems: "center", gap: "6px", flex: "none", cursor: "default" },
-					children: [setupGlyph, react_jsx_runtime.jsx("span", { children: t("setup.chip") })]
+					style: { position: "relative", display: "inline-flex", alignItems: "center", gap: "6px", flex: "none", cursor: "default" },
+					children: [setupGlyph, react_jsx_runtime.jsx("span", { children: t("setup.chip") }), cardWidthAnchor(cardWidthRef, measureChipCard(info, detail, sessionId, useSessions, hovered))]
 				}, "setup-chip");
-				const setupHover = withChipCard(setupBody, info, detail, sessionId, useSessions);
+				const setupHover = withChipCard(setupBody, info, detail, sessionId, useSessions, cardWidthRef);
 				return chipAssemble(setupHover, "", null, null);
 			}
 
@@ -2035,7 +2066,7 @@ window.__ModuleLoader__.load({
 			const branchInner = chipBranchInner(info, detail, isBranchLink, hoveredLink, setHovered, setHoveredLink, worktreeMark);
 			// The card anchor must not change element type once the detail payload
 			// lands, so the cluster span is the stable hover surface. ALWAYS wrapped.
-			const leadingHover = chipLeadingHover(info, detail, tokenGlyph, branchInner, isBranchLink, setHovered, sessionId, useSessions);
+			const leadingHover = chipLeadingHover(info, detail, tokenGlyph, branchInner, isBranchLink, setHovered, sessionId, useSessions, cardWidthRef, hovered);
 			const text = formatOperationToken(info);
 			const countHover = chipCountHover(info, detail, setHovered);
 			const prTokenHover = chipPrTokenHover(info, hoveredLink, setHoveredLink);

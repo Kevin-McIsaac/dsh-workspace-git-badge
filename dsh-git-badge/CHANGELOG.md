@@ -24,6 +24,13 @@ npm. 0.6.0 is the first release recorded here.
   shows sending, sent, running, finished, or failed. All badge labels and
   explanations now follow the DSH language in English and Chinese.
 
+### Fixed
+
+- **Content-sized next-step popup.** The interactive chip card uses the preview
+  layout and a hidden measurement copy, so the card follows its content up to a
+  360px cap. Long next-step text no longer wraps in a 244px popup, and short
+  cards do not force an oversized box.
+
 ## [0.24.0] - 2026-12-26
 
 ### Changed

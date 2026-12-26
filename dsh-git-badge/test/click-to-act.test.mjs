@@ -53,11 +53,25 @@ test("the chip's next step is a button that sends the /gh invocation", async () 
 	assert.equal(client.prompts[0].mode, "queue");
 });
 
-test("the chip card uses the interactive HoverCard when a sender exists", () => {
+test("the chip card uses a content-sized preview HoverCard when a sender exists", () => {
 	const client = createClient({ tooltip: true, hover: true, sessions: true });
 	const raw = client.rawChip(INFO, INFO, { useSessions: sessionsWithRunning(false) });
 	const nodes = elements(expand(raw));
-	assert.ok(nodes.some((el) => el.type === "HoverCard"), "the pointer may rest on the card");
+	const hover = nodes.find((el) => el.type === "HoverCard");
+	assert.ok(hover, "the pointer may rest on the card");
+	assert.equal(hover.props.variant, "preview", "the preview layout, not the 244px compact card");
+	const anchor = expand(hover.props.anchor);
+	const widthAnchor = elements(anchor).find((el) => el.props?.ref === hover.props.widthAnchorRef);
+	assert.ok(widthAnchor, "the hidden measurement anchor sits inside the card anchor");
+	assert.equal(widthAnchor.props.style.width, "max-content", "the card follows the content width");
+	assert.equal(widthAnchor.props.style.maxWidth, "min(360px, calc(100vw - 112px))", "with a 360px cap");
+	assert.equal(widthAnchor.props.style.padding, "0 24px", "the padding cancels the preview insets");
+	const measured = elements(widthAnchor).find((el) => el.props?.style?.width === "max-content" && el.props?.style?.padding === "12px 16px");
+	assert.ok(measured, "the hidden measurement card supplies the content width");
+	const content = expand(hover.props.content);
+	const root = elements(content).find((el) => el.props?.style?.padding === "12px 16px");
+	assert.ok(root, "the preview content carries its own padding");
+	assert.equal(root.props.style.width, "100%");
 });
 
 test("the session-row card offers the same action, including /gh setup", async () => {
