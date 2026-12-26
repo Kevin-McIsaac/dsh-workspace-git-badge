@@ -26,9 +26,10 @@ npm. 0.6.0 is the first release recorded here.
 
 ### Fixed
 
-- **Wide next-step popup.** The interactive chip card uses the wide preview
-  layout with a dedicated width anchor, so long next-step text does not wrap
-  in a 244px popup.
+- **Content-sized next-step popup.** The interactive chip card uses the preview
+  layout and a hidden measurement copy, so the card follows its content up to a
+  360px cap. Long next-step text no longer wraps in a 244px popup, and short
+  cards do not force an oversized box.
 
 ## [0.24.0] - 2026-12-26
 
