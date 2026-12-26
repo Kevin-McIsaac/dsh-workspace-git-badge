@@ -124,8 +124,11 @@ export const sessionsWithRunning = (running) => (select) => select({ byId: { "s-
  *  - `hover: true` makes the chip's `hovered` boolean state initialise true, which
  *    is how the card's extra fields are reached — the suite has no real pointer
  *    and no re-render, so hover is chosen at render time instead.
+ *  - `sessions: true` supplies the sessions service the click-to-act path needs.
+ *    Pass `{ result: { ok: false, error } }` to model a refused prompt. Every
+ *    prompt call is recorded in `prompts`.
  */
-export function createClient({ tooltip = false, hover = false, settings = void 0, locale = void 0 } = {}) {
+export function createClient({ tooltip = false, hover = false, settings = void 0, locale = void 0, sessions = void 0 } = {}) {
 	const source = readFileSync(CLIENT, "utf8");
 	const injected = { data: void 0, detail: void 0 };
 	const configState = settings === void 0 ? void 0 : {
@@ -163,6 +166,20 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 		: configState === void 0
 			? void 0
 			: { register: () => () => {}, bind: () => (key) => key };
+	const prompts = [];
+	const promptResult = sessions !== null && typeof sessions === "object" && sessions.result !== void 0 ? sessions.result : { ok: true };
+	const sessionsService = sessions === void 0 || sessions === false
+		? void 0
+		: {
+			binding: () => ({
+				session: {
+					prompt: async (content, mode) => {
+						prompts.push({ content, mode });
+						return promptResult;
+					}
+				}
+			})
+		};
 	// Every status-slot key the bundle asked for, in render order. A test uses
 	// this to prove a surface fetched (or did not fetch) — `undefined` means
 	// `useGitStatus` was given no target at all.
@@ -196,7 +213,12 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 		useLayoutEffect: () => {}
 	};
 	const jsxRuntime = { jsx: element, jsxs: element, Fragment: "Fragment" };
-	const primitives = tooltip ? { Tooltip: (...args) => element("Tooltip", args[0]) } : {};
+	const primitives = tooltip
+		? {
+			Tooltip: (...args) => element("Tooltip", args[0]),
+			HoverCard: (props) => element("HoverCard", props)
+		}
+		: {};
 	const fakeRequire = (id) => {
 		if (id === "react/jsx-runtime") return jsxRuntime;
 		if (id === "@deepseek-ai/dsh-client-ui-primitives") return primitives;
@@ -246,6 +268,7 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 				return dispose;
 			},
 			...(localeService === void 0 ? {} : { locale: localeService }),
+			...(sessionsService === void 0 ? {} : { sessions: sessionsService }),
 			...(configState === void 0
 				? {}
 				: {
@@ -293,6 +316,8 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 		logs,
 		/** Every status-slot fetch key the bundle asked for, in render order. */
 		requests,
+		/** Every /gh message sent through the sessions service. */
+		prompts,
 		/** Render the row's trailing token glyph; `props` adds kit. */
 		rowToken(data, props) {
 			feed(data);
@@ -304,14 +329,14 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 			return capture(() => expand(registered["sidebar.session.row.hover"]({ sessionId: "s-1", ...props })));
 		},
 		/** Render the composer chip. */
-		chip(data, detail) {
+		chip(data, detail, props = {}) {
 			feed(data, detail);
-			return capture(() => expand(registered["conversation.input.left"]({ sessionId: "s-1" })));
+			return capture(() => expand(registered["conversation.input.left"]({ sessionId: "s-1", ...props })));
 		},
 		/** The chip BEFORE expansion, so a test can see the Tooltip wrapper itself. */
-		rawChip(data, detail) {
+		rawChip(data, detail, props = {}) {
 			feed(data, detail);
-			return capture(() => registered["conversation.input.left"]({ sessionId: "s-1" }));
+			return capture(() => registered["conversation.input.left"]({ sessionId: "s-1", ...props }));
 		},
 		/** Render the order settings page the way the renderer binds its inject face. */
 		section() {

@@ -46,6 +46,7 @@ window.__ModuleLoader__.load({
 			primitives = null;
 		}
 		const Tooltip = primitives === null ? void 0 : primitives.Tooltip;
+		const HoverCard = primitives === null ? void 0 : primitives.HoverCard;
 
 		/**
 		 * Setup/health strings. They are the first badge text with a locale table;
@@ -87,13 +88,293 @@ window.__ModuleLoader__.load({
 			}
 		};
 
+		/**
+		 * Badge UI strings. It extends the setup table above with the labels, reasons,
+		 * state words and click-to-act results; the default English table is also the
+		 * fallback when no locale service is present.
+		 */
+		const UI_MESSAGES = {
+			en: {
+				...SETUP_MESSAGES.en,
+				"token.setup": "setup",
+				"token.resume": "resume",
+				"token.resolve": "resolve",
+				"token.sync": "sync",
+				"token.pull": "pull",
+				"token.update": "update",
+				"token.push": "push",
+				"token.merge": "merge",
+				"token.commit": "commit",
+				"token.review": "review",
+				"token.fixCI": "fix CI",
+				"token.inSync": "in sync",
+				"action.aria": "git action: {action}",
+				"label.nextStep": "next step",
+				"label.changes": "changes",
+				"label.operation": "operation",
+				"label.worktree": "worktree",
+				"label.worktrees": "worktrees",
+				"label.ownCheckout": "own checkout",
+				"label.stash": "stash",
+				"label.state": "state",
+				"label.base": "base",
+				"label.checkout": "checkout",
+				"label.pullRequest": "pull request",
+				"label.branch": "branch",
+				"file.staged": "{n} staged",
+				"file.unstaged": "{n} unstaged",
+				"file.unmerged": "{n} unmerged",
+				"file.untracked": "{n} untracked",
+				"file.untrackedCollapsed": "{n} untracked (collapsed)",
+				"file.clean": "clean",
+				"file.label.staged": "staged",
+				"file.label.unstaged": "unstaged",
+				"file.label.untracked": "untracked",
+				"file.noChanged": "no changed files",
+				"file.more": "… and {n} more",
+				"file.stashCount": "{n} stashed",
+				"worktree.linked": "linked worktree",
+				"worktree.linkedNamed": "linked worktree {name}",
+				"worktrees.more": "{n} linked · this session stays in the workspace checkout",
+				"worktree.onBranch": "{name} on {branch}",
+				"operation.merge": "merge",
+				"operation.squash": "squash",
+				"operation.cherryPick": "cherry-pick",
+				"operation.revert": "revert",
+				"operation.bisect": "bisect",
+				"operation.rebase": "rebase",
+				"operation.sequencer": "sequencer",
+				"pr.passing": "checks passing",
+				"pr.pending": "checks running",
+				"pr.failing": "checks failing",
+				"pr.none": "no checks",
+				"pr.draft": "draft",
+				"pr.notOpen": "not open",
+				"pr.tokenLabel": "pull request {n}, {state}{draft}",
+				"pr.draftSuffix": ", draft",
+				"pr.opensNewTab": ", opens on GitHub in a new tab",
+				"review.approved": "approved",
+				"review.changesRequested": "changes requested",
+				"review.required": "review required",
+				"review.commented": "commented",
+				"review.pending": "pending",
+				"pr.state.blockedDraft": "blocked: draft",
+				"pr.state.blockedReview": "blocked: review required",
+				"pr.state.blockedChecks": "blocked: checks failing",
+				"pr.state.blocked": "blocked",
+				"pr.state.ready": "ready to merge",
+				"pr.state.baseBranch": "base branch · pull requests merge into this",
+				"pr.state.noPullRequest": "no pull request",
+				"branch.compare": "Compare {branch} with {base} on GitHub",
+				"branch.compareCounts": ", {ahead} ahead and {behind} behind {base}",
+				"lineage.base": "{ahead} ahead, {behind} behind {base}",
+				"time.seconds": "{n}s ago",
+				"time.minutes": "{n}m ago",
+				"time.hours": "{n}h ago",
+				"time.days": "{n}d ago",
+				"time.weeks": "{n}w ago",
+				"time.months": "{n}mo ago",
+				"time.years": "{n}y ago",
+				"clean.title": "Remove untracked files?",
+				"clean.description": "Untracked files have no reflog and no stash entry — once removed they cannot be recovered. The agent will show the exact list (`git clean -n`) and ask again before removing anything.",
+				"clean.acknowledge": "I understand untracked files cannot be recovered",
+				"clean.cancel": "Cancel",
+				"clean.confirm": "Continue",
+				"action.why.operation-paused": "a {op} is paused mid-operation",
+				"action.why.operation-unmerged.one": "1 unmerged file blocking the paused {op}",
+				"action.why.operation-unmerged.other": "{n} unmerged files blocking the paused {op}",
+				"action.why.unmerged.one": "1 unmerged file to resolve",
+				"action.why.unmerged.other": "{n} unmerged files to resolve",
+				"action.why.sync-diverged": "{ahead} ahead, {behind} behind — diverged",
+				"action.why.behind": "{n} behind {upstream}",
+				"action.why.no-upstream": "no upstream configured",
+				"action.why.publish-other": "{n} ahead of {upstream} (tracks a different branch)",
+				"action.why.ahead": "{n} ahead of {upstream}",
+				"action.why.pr-conflict": "pull request {n} conflicts with its base",
+				"action.why.pr-changes": "changes requested on pull request {n}",
+				"action.why.pr-review": "pull request {n} needs a review",
+				"action.why.pr-behind": "pull request {n} is behind its base",
+				"action.why.pr-merge": "pull request {n} is ready to merge",
+				"action.why.commit": "work to commit: {changes}",
+				"action.why.checks": "checks failing on #{n}",
+				"action.why.pr-view": "open pull request #{n}",
+				"action.why.pr-create": "branch is pushed and has no pull request",
+				"action.why.clean.one": "1 untracked file",
+				"action.why.clean.other": "{n} untracked files",
+				"action.what.operation-resume": "resume the paused {op}",
+				"action.what.unmerged": "resolve the unmerged files (with you)",
+				"action.what.sync": "rebase your commits onto upstream and push (asks before any force)",
+				"action.what.pull": "update this branch from upstream",
+				"action.what.publish-first": "publish {branch} for the first time",
+				"action.what.publish-own": "publish {branch} under its own name and set its upstream",
+				"action.what.push": "push local commits to the remote",
+				"action.what.pr-conflict": "resolve the conflict on pull request {n}",
+				"action.what.pr-changes": "address the review on pull request {n}",
+				"action.what.pr-review": "get pull request {n} reviewed",
+				"action.what.pr-behind": "update pull request {n} from its base",
+				"action.what.pr-merge": "merge pull request {n} (squash)",
+				"action.what.commit-staged": "commit the staged changes",
+				"action.what.commit-working": "stage and commit the working changes",
+				"action.what.checks": "watch the CI checks on pull request {n}",
+				"action.what.pr-view": "show pull request {n} on GitHub",
+				"action.what.pr-create": "open a pull request for this branch",
+				"action.what.clean": "remove untracked files — lists them and asks first",
+				"row.why.in-sync": "clean and matching the remote",
+				"row.why.unmerged.one": "1 commit not merged",
+				"row.why.unmerged.other": "{n} commits not merged",
+				"action.send": "Send /gh {args} to the agent",
+				"action.sending": "Sending…",
+				"action.sent": "Sent to the agent",
+				"action.running": "Agent is running…",
+				"action.done": "Agent finished",
+				"action.failed": "Could not send",
+			},
+			zh: {
+				...SETUP_MESSAGES.zh,
+				"token.setup": "配置",
+				"token.resume": "继续",
+				"token.resolve": "解决",
+				"token.sync": "同步",
+				"token.pull": "拉取",
+				"token.update": "更新",
+				"token.push": "推送",
+				"token.merge": "合并",
+				"token.commit": "提交",
+				"token.review": "审查",
+				"token.fixCI": "修复 CI",
+				"token.inSync": "已同步",
+				"action.aria": "Git 操作：{action}",
+				"label.nextStep": "下一步",
+				"label.changes": "改动",
+				"label.operation": "操作",
+				"label.worktree": "工作树",
+				"label.worktrees": "工作树",
+				"label.ownCheckout": "本工作区",
+				"label.stash": "贮藏",
+				"label.state": "状态",
+				"label.base": "基础分支",
+				"label.checkout": "工作区",
+				"label.pullRequest": "拉取请求",
+				"label.branch": "分支",
+				"file.staged": "{n} 个已暂存",
+				"file.unstaged": "{n} 个未暂存",
+				"file.unmerged": "{n} 个未合并",
+				"file.untracked": "{n} 个未跟踪",
+				"file.untrackedCollapsed": "{n} 个未跟踪（已折叠）",
+				"file.clean": "干净",
+				"file.label.staged": "已暂存",
+				"file.label.unstaged": "未暂存",
+				"file.label.untracked": "未跟踪",
+				"file.noChanged": "没有改动文件",
+				"file.more": "…还有 {n} 个",
+				"file.stashCount": "已贮藏 {n} 个",
+				"worktree.linked": "链接工作树",
+				"worktree.linkedNamed": "链接工作树 {name}",
+				"worktrees.more": "{n} 个链接工作树 · 本会话仍使用工作区检出",
+				"worktree.onBranch": "{name}（分支 {branch}）",
+				"operation.merge": "合并",
+				"operation.squash": "压缩",
+				"operation.cherryPick": "拣选",
+				"operation.revert": "回退",
+				"operation.bisect": "二分",
+				"operation.rebase": "变基",
+				"operation.sequencer": "序列操作",
+				"pr.passing": "检查通过",
+				"pr.pending": "检查运行中",
+				"pr.failing": "检查失败",
+				"pr.none": "无检查",
+				"pr.draft": "草稿",
+				"pr.notOpen": "未打开",
+				"pr.tokenLabel": "拉取请求 {n}，{state}{draft}",
+				"pr.draftSuffix": "，草稿",
+				"pr.opensNewTab": "，在新标签页中打开 GitHub",
+				"review.approved": "已通过",
+				"review.changesRequested": "要求修改",
+				"review.required": "需要审查",
+				"review.commented": "已评论",
+				"review.pending": "待审查",
+				"pr.state.blockedDraft": "阻塞：草稿",
+				"pr.state.blockedReview": "阻塞：需要审查",
+				"pr.state.blockedChecks": "阻塞：检查失败",
+				"pr.state.blocked": "阻塞",
+				"pr.state.ready": "可以合并",
+				"pr.state.baseBranch": "基础分支 · 拉取请求合并到此",
+				"pr.state.noPullRequest": "没有拉取请求",
+				"branch.compare": "在 GitHub 上比较 {branch} 与 {base}",
+				"branch.compareCounts": "，领先 {ahead}，落后 {behind}（{base}）",
+				"lineage.base": "领先 {ahead}，落后 {behind}（{base}）",
+				"time.seconds": "{n} 秒前",
+				"time.minutes": "{n} 分钟前",
+				"time.hours": "{n} 小时前",
+				"time.days": "{n} 天前",
+				"time.weeks": "{n} 周前",
+				"time.months": "{n} 个月前",
+				"time.years": "{n} 年前",
+				"clean.title": "删除未跟踪文件？",
+				"clean.description": "未跟踪文件没有 reflog，也没有贮藏记录。删除后无法恢复。助手会在删除前显示精确列表（`git clean -n`）并再次询问。",
+				"clean.acknowledge": "我明白未跟踪文件无法恢复",
+				"clean.cancel": "取消",
+				"clean.confirm": "继续",
+				"action.why.operation-paused": "有一个 {op} 操作处于暂停状态",
+				"action.why.operation-unmerged.one": "{n} 个未合并文件阻止了暂停的 {op}",
+				"action.why.operation-unmerged.other": "{n} 个未合并文件阻止了暂停的 {op}",
+				"action.why.unmerged.one": "{n} 个未合并文件待解决",
+				"action.why.unmerged.other": "{n} 个未合并文件待解决",
+				"action.why.sync-diverged": "领先 {ahead}，落后 {behind}，已分叉",
+				"action.why.behind": "落后 {upstream} {n} 个提交",
+				"action.why.no-upstream": "未配置上游分支",
+				"action.why.publish-other": "领先 {upstream} {n} 个提交（跟踪其他分支）",
+				"action.why.ahead": "领先 {upstream} {n} 个提交",
+				"action.why.pr-conflict": "拉取请求 {n} 与其基础分支冲突",
+				"action.why.pr-changes": "拉取请求 {n} 要求修改",
+				"action.why.pr-review": "拉取请求 {n} 需要审查",
+				"action.why.pr-behind": "拉取请求 {n} 落后于基础分支",
+				"action.why.pr-merge": "拉取请求 {n} 可以合并",
+				"action.why.commit": "有改动待提交：{changes}",
+				"action.why.checks": "#{n} 的检查失败",
+				"action.why.pr-view": "打开拉取请求 #{n}",
+				"action.why.pr-create": "分支已推送，还没有拉取请求",
+				"action.why.clean.one": "{n} 个未跟踪文件",
+				"action.why.clean.other": "{n} 个未跟踪文件",
+				"action.what.operation-resume": "继续暂停的 {op}",
+				"action.what.unmerged": "与你一起解决未合并的文件",
+				"action.what.sync": "把你的提交变基到上游并推送（强制推送前会询问）",
+				"action.what.pull": "从上游更新此分支",
+				"action.what.publish-first": "首次发布 {branch}",
+				"action.what.publish-own": "以 {branch} 为名发布并设置上游",
+				"action.what.push": "把本地提交推送到远程",
+				"action.what.pr-conflict": "解决拉取请求 {n} 的冲突",
+				"action.what.pr-changes": "处理拉取请求 {n} 的审查意见",
+				"action.what.pr-review": "请人审查拉取请求 {n}",
+				"action.what.pr-behind": "用基础分支更新拉取请求 {n}",
+				"action.what.pr-merge": "合并拉取请求 {n}（压缩合并）",
+				"action.what.commit-staged": "提交已暂存的改动",
+				"action.what.commit-working": "暂存并提交工作区的改动",
+				"action.what.checks": "查看拉取请求 {n} 的 CI 检查",
+				"action.what.pr-view": "在 GitHub 上查看拉取请求 {n}",
+				"action.what.pr-create": "为此分支创建拉取请求",
+				"action.what.clean": "删除未跟踪文件（会先列出文件并询问）",
+				"row.why.in-sync": "工作区干净并与远程一致",
+				"row.why.unmerged.one": "{n} 个提交尚未合并",
+				"row.why.unmerged.other": "{n} 个提交尚未合并",
+				"action.send": "发送 /gh {args} 给助手",
+				"action.sending": "发送中…",
+				"action.sent": "已发送给助手",
+				"action.running": "助手正在运行…",
+				"action.done": "助手已完成",
+				"action.failed": "无法发送",
+			}
+		};
+
 		function formatMessage(template, params) {
 			if (typeof params !== "object" || params === null) return template;
 			return template.replace(/\{(\w+)\}/gu, (match, name) => (name in params ? String(params[name]) : match));
 		}
 
-		let translate = (key, params) => formatMessage(SETUP_MESSAGES.en[key] ?? key, params);
+		let translate = (key, params) => formatMessage(UI_MESSAGES.en[key] ?? key, params);
 		const t = (key, params) => translate(key, params);
+		/** Set while the sessions service is available: sends a /gh message to the agent. */
+		let sendGhAction = void 0;
 
 		/** Every setup issue on a response, empty when the checkout is healthy. */
 		function setupIssues(info) {
@@ -127,17 +408,178 @@ window.__ModuleLoader__.load({
 			return issues.join(" \u00B7 ");
 		}
 
+		const TOKEN_KEYS = {
+			setup: "token.setup",
+			resume: "token.resume",
+			resolve: "token.resolve",
+			sync: "token.sync",
+			pull: "token.pull",
+			update: "token.update",
+			push: "token.push",
+			merge: "token.merge",
+			commit: "token.commit",
+			review: "token.review",
+			"fix CI": "token.fixCI",
+			"in sync": "token.inSync"
+		};
+
 		function actionLabel(token) {
-			return token === "setup" ? t("setup.action") : token;
+			const key = TOKEN_KEYS[token];
+			return key === void 0 ? token : t(key);
 		}
 
 		function actionAria(token) {
-			return token === "setup" ? t("setup.aria") : "git action: " + token;
+			return t("action.aria", { action: actionLabel(token) });
 		}
 
-		/** A setup action's sentence is localized from its issue, not from server prose. */
+		const OPERATION_KEYS = {
+			merge: "operation.merge",
+			squash: "operation.squash",
+			"cherry-pick": "operation.cherryPick",
+			revert: "operation.revert",
+			bisect: "operation.bisect",
+			rebase: "operation.rebase",
+			sequencer: "operation.sequencer"
+		};
+
+		function operationLabel(op) {
+			const key = OPERATION_KEYS[op];
+			if (key === void 0) return String(op);
+			const text = t(key);
+			return text === key ? String(op) : text;
+		}
+
+		const PR_STATE_KEYS = { passing: "pr.passing", pending: "pr.pending", failing: "pr.failing", none: "pr.none" };
+		const REVIEW_KEYS = {
+			APPROVED: "review.approved",
+			CHANGES_REQUESTED: "review.changesRequested",
+			REVIEW_REQUIRED: "review.required",
+			COMMENTED: "review.commented",
+			PENDING: "review.pending"
+		};
+
+		function reviewLabel(review) {
+			const key = REVIEW_KEYS[String(review).toUpperCase()];
+			if (key !== void 0) return t(key);
+			return String(review).toLowerCase().replace(/_/g, " ");
+		}
+
+		/** Translate a server-provided i18n key and params, localizing the operation name. */
+		function localizedMessage(key, params) {
+			if (typeof key !== "string") return void 0;
+			const args = { ...(params ?? {}) };
+			if (args.op !== void 0) args.op = operationLabel(String(args.op));
+			const text = t(key, args);
+			return text === key ? void 0 : text;
+		}
+
+		function localizedReason(key, params, info) {
+			if (key === "action.why.commit") return localizedMessage(key, { ...(params ?? {}), changes: formatFileBreakdown(info) });
+			return localizedMessage(key, params);
+		}
+
+		function actionWhy(action, info) {
+			if (action === void 0 || action === null) return void 0;
+			if (action.args === "setup") return setupReason(info);
+			return localizedReason(action.whyKey, action.whyParams, info) ?? action.why;
+		}
+
+		/** The sentence the next-step row and the picker show for an action. */
 		function actionWhat(action) {
-			return action?.args === "setup" ? t("setup.what") : action?.what;
+			if (action === void 0 || action === null) return void 0;
+			if (action.args === "setup") return t("setup.what");
+			return localizedMessage(action.whatKey, action.whatParams) ?? action.what;
+		}
+
+		/** The visible status key for one click-to-act send. */
+		function nextStepStatusKey(state, running, wasRunning) {
+			if (state === "sending") return "action.sending";
+			if (state === "failed") return "action.failed";
+			if (state === "sent") return running ? "action.running" : (wasRunning ? "action.done" : "action.sent");
+			return void 0;
+		}
+
+		/**
+		 * The next-step action: send the /gh invocation as a conversation message.
+		 * The click keeps the agent's approval flow. The status line is the visible
+		 * result of the send; the transcript and the badge carry the rest.
+		 */
+		function NextStepAction({ action, sessionId, useSessions }) {
+			const [state, setState] = react.useState("idle");
+			const wasRunning = react.useRef(false);
+			const running = useSessionRunning(useSessions, sessionId);
+			if (running) wasRunning.current = true;
+			react.useEffect(() => {
+				setState("idle");
+				wasRunning.current = false;
+			}, [action.args]);
+			const canSend = typeof sendGhAction === "function" && typeof sessionId === "string";
+			const statusKey = nextStepStatusKey(state, running, wasRunning.current);
+			const statusText = statusKey === void 0 ? null : t(statusKey);
+			const command = "\u25B8 /gh " + action.args;
+			const explanation = actionWhat(action) ?? "";
+			const send = async () => {
+				if (!canSend || state === "sending" || state === "sent") return;
+				setState("sending");
+				let result;
+				try {
+					result = await sendGhAction(sessionId, action.args);
+				} catch {
+					result = { ok: false };
+				}
+				setState(result !== void 0 && result !== null && result.ok === true ? "sent" : "failed");
+			};
+			const stack = { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "3px", minWidth: 0 };
+			const commandStyle = { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace", fontSize: "11px", lineHeight: "18px" };
+			const explanationNode = explanation === "" ? null : react_jsx_runtime.jsx("span", {
+				style: { color: "var(--dsw-alias-label-tertiary, #9ea7ad)", fontSize: "11px", lineHeight: "16px", overflowWrap: "anywhere" },
+				children: explanation
+			});
+			const statusNode = statusText === null ? null : react_jsx_runtime.jsx("span", {
+				role: "status",
+				style: {
+					color: statusKey === "action.failed"
+						? "var(--dsw-alias-label-error, #d13438)"
+						: statusKey === "action.sending" || statusKey === "action.running"
+							? "var(--dsw-alias-state-business-primary, #3b82f6)"
+							: "var(--dsw-alias-label-tertiary, #9ea7ad)",
+					fontSize: "11px",
+					lineHeight: "16px"
+				},
+				children: statusText
+			});
+			if (!canSend) {
+				return react_jsx_runtime.jsxs("span", {
+					style: stack,
+					children: [
+						react_jsx_runtime.jsx("span", { style: commandStyle, children: command }),
+						explanationNode
+					]
+				});
+			}
+			const disabled = state === "sending" || state === "sent";
+			return react_jsx_runtime.jsxs("span", {
+				style: stack,
+				children: [
+					react_jsx_runtime.jsx("button", {
+						type: "button",
+						disabled,
+						"aria-label": t("action.send", { args: action.args }),
+						onClick: send,
+						style: { ...ACTION_BUTTON, opacity: disabled ? 0.65 : 1, cursor: disabled ? "default" : "pointer" },
+						children: react_jsx_runtime.jsx("span", { style: commandStyle, children: command })
+					}),
+					explanationNode,
+					statusNode
+				]
+			});
+		}
+
+		/** The card row that carries the click-to-act action. */
+		function nextStepRow(info, sessionId, useSessions) {
+			const action = info?.next;
+			if (action === void 0 || action === null) return void 0;
+			return cardRow(t("label.nextStep"), react_jsx_runtime.jsx(NextStepAction, { action, sessionId, useSessions }));
 		}
 
 		/**
@@ -323,11 +765,11 @@ window.__ModuleLoader__.load({
 		 */
 		function cleanGate() {
 			return {
-				title: "Remove untracked files?",
-				description: "Untracked files have no reflog and no stash entry — once removed they cannot be recovered. The agent will show the exact list (`git clean -n`) and ask again before removing anything.",
-				acknowledgeLabel: "I understand untracked files cannot be recovered",
-				cancelLabel: "Cancel",
-				confirmLabel: "Continue"
+				title: t("clean.title"),
+				description: t("clean.description"),
+				acknowledgeLabel: t("clean.acknowledge"),
+				cancelLabel: t("clean.cancel"),
+				confirmLabel: t("clean.confirm")
 			};
 		}
 
@@ -375,10 +817,10 @@ window.__ModuleLoader__.load({
 		 * name spelling the state out, the same rule the status mark follows.
 		 */
 		const PR_STATE_GLYPH = { passing: "\u2713", pending: "\u2026", failing: "\u2717", none: "" };
-		const PR_STATE_LABEL = { passing: "checks passing", pending: "checks running", failing: "checks failing", none: "no checks" };
 		/** The PR's state label, defaulting to "no checks". */
 		function prStateLabel(pr) {
-			return PR_STATE_LABEL[pr.state] === void 0 ? PR_STATE_LABEL.none : PR_STATE_LABEL[pr.state];
+			const key = PR_STATE_KEYS[pr.state] ?? PR_STATE_KEYS.none;
+			return t(key);
 		}
 
 		/**
@@ -402,7 +844,7 @@ window.__ModuleLoader__.load({
 				number: " PR#" + pr.number,
 				glyph: PR_STATE_GLYPH[state],
 				colour: PR_STATE_COLOUR[state] ?? META_STYLE.color,
-				draft: pr.draft === true ? " draft" : ""
+				draft: pr.draft === true ? " " + t("pr.draft") : ""
 			};
 		}
 
@@ -411,7 +853,7 @@ window.__ModuleLoader__.load({
 			const pr = info.pr;
 			if (pr === void 0 || pr === null || pr.number === void 0) return void 0;
 			const state = prStateLabel(pr);
-			return "pull request " + pr.number + ", " + state + (pr.draft === true ? ", draft" : "");
+			return t("pr.tokenLabel", { n: pr.number, state, draft: pr.draft === true ? t("pr.draftSuffix") : "" });
 		}
 
 		/**
@@ -444,20 +886,10 @@ window.__ModuleLoader__.load({
 		 * distinguish it from ordinary dirty work; this says which
 		 * history-rewriting operation git is waiting on.
 		 */
-		const OPERATION_LABELS = {
-			merge: "\u2694merge",
-			squash: "\u2694squash",
-			"cherry-pick": "\u2694cherry-pick",
-			revert: "\u2694revert",
-			bisect: "\u2694bisect",
-			rebase: "\u2694rebase",
-			sequencer: "\u2694sequencer"
-		};
-
 		/** ` ⚔rebase` when an operation is paused, else "". */
 		function formatOperationToken(info) {
-			const label = OPERATION_LABELS[info.operation];
-			return label === void 0 ? "" : " " + label;
+			if (info.operation === void 0 || info.operation === null) return "";
+			return " \u2694" + operationLabel(info.operation);
 		}
 
 		/**
@@ -767,7 +1199,9 @@ window.__ModuleLoader__.load({
 			const token = info?.rowToken;
 			if (typeof token !== "string" || token === "") return void 0;
 			const serverWhy = typeof info.rowTokenWhy === "string" && info.rowTokenWhy !== "" ? info.rowTokenWhy : void 0;
-			const why = token === "setup" ? (setupReason(info) ?? serverWhy) : serverWhy;
+			const why = token === "setup"
+				? (setupReason(info) ?? serverWhy)
+				: (localizedReason(info.rowWhyKey, info.rowWhyParams, info) ?? serverWhy);
 			const colour = SEVERITY_FILL[info.rowSeverity];
 			const value = [];
 			if (DRAWN_ICONS[token] !== void 0 || ACTION_GLYPH[token] !== void 0) {
@@ -818,7 +1252,7 @@ window.__ModuleLoader__.load({
 		 * the ordinary case and repeating it on every session's card would be noise;
 		 * a tree, by contrast, is exactly what the row's own title cannot tell you.
 		 */
-		function SessionGitDetail({ sessionId }) {
+		function SessionGitDetail({ sessionId, useSessions }) {
 			const info = useGitStatus(sessionId === void 0 ? void 0 : { kind: "session", id: sessionId }, { pr: true });
 			if (info === void 0) return null;
 			if (info.git !== true && setupIssues(info).length === 0) return null;
@@ -829,20 +1263,21 @@ window.__ModuleLoader__.load({
 			// differently, and the sentence gains the 62px label column's width.
 			const header = actionHeader(info);
 			if (header !== void 0) rows.push(header);
+			const next = nextStepRow(info, sessionId, useSessions);
+			if (next !== void 0) rows.push(next);
 			add(t("setup.label"), setupCardValue(info));
 			if (info.git === true) {
 				if (info.isWorktree === true) {
 					// WHICH tree, not just that there is one: the row's glyph cannot say
 					// it, and the branch is ordinary for a main checkout.
 					const name = typeof info.worktreeName === "string" ? info.worktreeName : "";
-					add("checkout", name === "" ? String(info.branch) : name + " on " + info.branch);
+					add(t("label.checkout"), name === "" ? String(info.branch) : t("worktree.onBranch", { name, branch: info.branch }));
 				}
 				// The dirty breakdown, so a higher-ranked token cannot hide uncommitted
 				// work. formatFileBreakdown says "clean" when there is none; a clean row
 				// keeps its short card.
-				const changes = formatFileBreakdown(info);
-				if (changes !== "clean") add("changes", changes);
-				add("pull request", formatPrDetail(info.pr));
+				if (hasFileChanges(info)) add(t("label.changes"), formatFileBreakdown(info));
+				add(t("label.pullRequest"), formatPrDetail(info.pr));
 			}
 			if (rows.length === 0) return null;
 			// The row's hover card is upstream's FIXED-WIDTH box: HoverCard.module.css
@@ -865,12 +1300,19 @@ window.__ModuleLoader__.load({
 		 */
 		function formatFileBreakdown(info) {
 			const parts = [];
-			if ((info.stagedFiles || 0) > 0) parts.push(info.stagedFiles + " staged");
-			if ((info.unstagedFiles || 0) > 0) parts.push(info.unstagedFiles + " unstaged");
-			if ((info.unmergedFiles || 0) > 0) parts.push(info.unmergedFiles + " unmerged");
+			if ((info.stagedFiles || 0) > 0) parts.push(t("file.staged", { n: info.stagedFiles }));
+			if ((info.unstagedFiles || 0) > 0) parts.push(t("file.unstaged", { n: info.unstagedFiles }));
+			if ((info.unmergedFiles || 0) > 0) parts.push(t("file.unmerged", { n: info.unmergedFiles }));
 			const untracked = info.untrackedFiles || 0;
-			if (untracked > 0) parts.push(untracked + " untracked" + (info.untrackedMode === "collapsed" ? " (collapsed)" : ""));
-			return parts.length === 0 ? "clean" : parts.join(" \u00B7 ");
+			if (untracked > 0) {
+				parts.push(t(info.untrackedMode === "collapsed" ? "file.untrackedCollapsed" : "file.untracked", { n: untracked }));
+			}
+			return parts.length === 0 ? t("file.clean") : parts.join(" \u00B7 ");
+		}
+
+		/** Whether there is any file-level change to show. Never compare against translated text. */
+		function hasFileChanges(info) {
+			return (info?.stagedFiles || 0) + (info?.unstagedFiles || 0) + (info?.unmergedFiles || 0) + (info?.untrackedFiles || 0) > 0;
 		}
 
 		/** The PR's full state as text, for the card: "#142 · checks failing · draft · review approved". */
@@ -878,9 +1320,9 @@ window.__ModuleLoader__.load({
 			if (pr === void 0 || pr === null || pr.number === void 0) return void 0;
 			const state = prStateLabel(pr);
 			const bits = ["#" + pr.number, state];
-			if (pr.draft === true) bits.push("draft");
-			if (pr.review !== void 0) bits.push(String(pr.review).toLowerCase().replace(/_/g, " "));
-			if (pr.open === false) bits.push("not open");
+			if (pr.draft === true) bits.push(t("pr.draft"));
+			if (pr.review !== void 0) bits.push(reviewLabel(pr.review));
+			if (pr.open === false) bits.push(t("pr.notOpen"));
 			return bits.join(" \u00B7 ");
 		}
 
@@ -894,7 +1336,7 @@ window.__ModuleLoader__.load({
 		function formatCheckoutDetail(checkout) {
 			if (checkout === void 0 || checkout === null || typeof checkout.branch !== "string") return void 0;
 			const files = (checkout.changedFiles || 0) + (checkout.untrackedFiles || 0);
-			const bits = [checkout.branch, files > 0 ? "\u270E" + files : "clean"];
+			const bits = [checkout.branch, files > 0 ? "\u270E" + files : t("file.clean")];
 			if ((checkout.ahead || 0) > 0 || (checkout.behind || 0) > 0) {
 				bits.push("\u2191" + (checkout.ahead || 0) + " \u2193" + (checkout.behind || 0));
 			}
@@ -926,7 +1368,7 @@ window.__ModuleLoader__.load({
 		function linkedWorktreesDetail(info) {
 			const linked = info?.linkedWorktrees;
 			if (typeof linked !== "number" || linked <= 0) return void 0;
-			return linked + " linked \u00B7 this session stays in the workspace checkout";
+			return t("worktrees.more", { n: linked });
 		}
 
 		/**
@@ -976,17 +1418,17 @@ window.__ModuleLoader__.load({
 		function CountNames({ info, pending = false }) {
 			const sections = [
 				{
-					label: "staged",
+					label: t("file.label.staged"),
 					names: info?.stagedNames,
 					total: info?.stagedNamesTotal
 				},
 				{
-					label: "unstaged",
+					label: t("file.label.unstaged"),
 					names: info?.unstagedNames,
 					total: info?.unstagedNamesTotal
 				},
 				{
-					label: "untracked",
+					label: t("file.label.untracked"),
 					names: info?.untrackedNames,
 					total: info?.untrackedNamesTotal
 				}
@@ -997,7 +1439,7 @@ window.__ModuleLoader__.load({
 				if (pending) {
 					return react_jsx_runtime.jsx("span", { style: CARD_CONTAINER, children: formatFileBreakdown(info) });
 				}
-				return react_jsx_runtime.jsx("span", { style: CARD_CONTAINER, children: "no changed files" });
+				return react_jsx_runtime.jsx("span", { style: CARD_CONTAINER, children: t("file.noChanged") });
 			}
 			return react_jsx_runtime.jsxs("div", { style: CARD_CONTAINER, children:
 				sections.map((section) => react_jsx_runtime.jsxs("div", { style: CARD_ROW, children: [
@@ -1007,7 +1449,7 @@ window.__ModuleLoader__.load({
 						children: [
 							...section.names.map((name) => react_jsx_runtime.jsx("span", { children: name }, section.label + name)),
 							(typeof section.total === "number" && section.total > section.names.length
-								? "\u2026 and " + (section.total - section.names.length) + " more"
+								? t("file.more", { n: section.total - section.names.length })
 								: null)
 						]
 					})
@@ -1021,14 +1463,21 @@ window.__ModuleLoader__.load({
 		 * stay distinct from minutes), years -> y.
 		 */
 		function shortWhen(when) {
-			return String(when)
-				.replace(/(\d+) seconds? ago/u, "$1s ago")
-				.replace(/(\d+) minutes? ago/u, "$1m ago")
-				.replace(/(\d+) hours? ago/u, "$1h ago")
-				.replace(/(\d+) days? ago/u, "$1d ago")
-				.replace(/(\d+) weeks? ago/u, "$1w ago")
-				.replace(/(\d+) months? ago/u, "$1mo ago")
-				.replace(/(\d+) years? ago/u, "$1y ago");
+			const text = String(when);
+			const patterns = [
+				[/(\d+) seconds? ago/u, "time.seconds"],
+				[/(\d+) minutes? ago/u, "time.minutes"],
+				[/(\d+) hours? ago/u, "time.hours"],
+				[/(\d+) days? ago/u, "time.days"],
+				[/(\d+) weeks? ago/u, "time.weeks"],
+				[/(\d+) months? ago/u, "time.months"],
+				[/(\d+) years? ago/u, "time.years"]
+			];
+			for (const [pattern, key] of patterns) {
+				const match = pattern.exec(text);
+				if (match !== null) return t(key, { n: match[1] });
+			}
+			return text;
 		}
 
 		/**
@@ -1049,14 +1498,14 @@ window.__ModuleLoader__.load({
 			const pr = info?.pr;
 			const stateParts = [];
 			if (pr !== void 0 && pr !== null && pr.number !== void 0) {
-				if (pr.draft === true) stateParts.push("blocked: draft");
+				if (pr.draft === true) stateParts.push(t("pr.state.blockedDraft"));
 				else if (pr.mergeState === "BLOCKED") {
-					stateParts.push(pr.review === "REVIEW_REQUIRED" ? "blocked: review required"
-						: pr.state === "failing" ? "blocked: checks failing"
-						: "blocked");
-				} else if (pr.state === "failing") stateParts.push("blocked: checks failing");
-				else if (pr.mergeState === "CLEAN" || (pr.state === "passing" && pr.review === "APPROVED")) stateParts.push("ready to merge");
-				else if (pr.review === "REVIEW_REQUIRED") stateParts.push("blocked: review required");
+					stateParts.push(pr.review === "REVIEW_REQUIRED" ? t("pr.state.blockedReview")
+						: pr.state === "failing" ? t("pr.state.blockedChecks")
+						: t("pr.state.blocked"));
+				} else if (pr.state === "failing") stateParts.push(t("pr.state.blockedChecks"));
+				else if (pr.mergeState === "CLEAN" || (pr.state === "passing" && pr.review === "APPROVED")) stateParts.push(t("pr.state.ready"));
+				else if (pr.review === "REVIEW_REQUIRED") stateParts.push(t("pr.state.blockedReview"));
 			} else if (info?.defaultBranch === true) {
 				// The default branch is the BASE, not a branch with a missing PR:
 				// pull requests merge INTO it and none is ever opened FROM it, so
@@ -1064,12 +1513,12 @@ window.__ModuleLoader__.load({
 				// exist. The node half computes `defaultBranch` for exactly this
 				// suppression (see the comment where it is set in lib/index.js);
 				// until now only the action rules consulted it, not this row.
-				stateParts.push("base branch \u00B7 pull requests merge into this");
+				stateParts.push(t("pr.state.baseBranch"));
 			} else {
-				stateParts.push("no pull request");
+				stateParts.push(t("pr.state.noPullRequest"));
 			}
 			// The state row states the PR verdict and nothing else.
-			add("state", stateParts.join(" \u00B7 "));
+			add(t("label.state"), stateParts.join(" \u00B7 "));
 			// The counts are this branch's standing against its BASE, so on the base
 			// itself they are self-referential ("N ahead, M behind main" while ON
 			// main) and the divergence they would state is already the chip's own
@@ -1077,7 +1526,7 @@ window.__ModuleLoader__.load({
 			// PR. A SEPARATE row from state: whether the PR can merge and how far the
 			// branch is from its base are two facts, so neither hides the other.
 			if (info?.defaultBranch !== true && (info?.mainAhead !== void 0 || info?.mainBehind !== void 0)) {
-				add("base", (info.mainAhead || 0) + " ahead, " + (info.mainBehind || 0) + " behind " + baseNameFor(info));
+				add(t("label.base"), t("lineage.base", { ahead: info.mainAhead || 0, behind: info.mainBehind || 0, base: baseNameFor(info) }));
 			}
 			const commits = info?.branchCommits;
 			if (Array.isArray(commits) && commits.length > 0) {
@@ -1147,6 +1596,22 @@ window.__ModuleLoader__.load({
 			flex: "none"
 		};
 
+		/** The next-step action is a real button; it looks clickable inside both cards. */
+		const ACTION_BUTTON = {
+			cursor: "pointer",
+			color: "inherit",
+			font: "inherit",
+			textAlign: "left",
+			background: "var(--dsw-alias-bg-layer-2, #f7f8f9)",
+			border: ".5px solid var(--dsw-alias-border-secondary, #d0d7de)",
+			borderRadius: "6px",
+			padding: "2px 8px",
+			lineHeight: "18px",
+			whiteSpace: "normal",
+			minWidth: 0,
+			maxWidth: "100%"
+		};
+
 		/**
 		 * The checkout's verdict rows, for the chip's one card — INPUT CHIP ONLY.
 		 * Pure presentation over fields the status response already carries, plus
@@ -1154,7 +1619,7 @@ window.__ModuleLoader__.load({
 		 * Everything is spelled out in text, so no fact here depends on a colour or
 		 * a glyph.
 		 */
-		function statusRows(info, detail) {
+		function statusRows(info, detail, sessionId, useSessions) {
 			// the detail payload is a superset of the plain one, so it wins when it
 			// has landed; until then the card still shows the base facts
 			const data = detail === void 0 ? info : detail;
@@ -1165,18 +1630,13 @@ window.__ModuleLoader__.load({
 			// It is a heading, not a labelled row, so the verdict leads the card.
 			const header = actionHeader(data);
 			if (header !== void 0) rows.push(header);
-			// The "next step" row — the SERVER's ranked suggestion, and nothing else. The
-			// client's extras (secondary picker entries) must never promote
-			// themselves into this line: when the server says there is nothing to do
-			// — clean and synced — the row is omitted, and "no suggestion" stays a
-			// suggestion. Plain text, no affordance: the actionable surface is the
-			// (+) menu's /gh picker, and this row is the read-only pointer to it.
-			const topAction = data.next;
-			if (topAction !== void 0) {
-				// git-comment convention: the invocation, two spaces, then "# "
-				// plus what it does. The marker makes the one actionable line findable
-				// among the detail rows.
-				add("next step", "\u25B8 /gh " + topAction.args + "  # " + actionWhat(topAction));
+			// The "next step" row — the SERVER's ranked suggestion, and nothing else.
+			// The client's extras never promote themselves into this line. The row is
+			// clickable when the session sender is available: the click sends the /gh
+			// invocation as a message, so the agent keeps its approval flow.
+			if (data.next !== void 0) {
+				const next = nextStepRow(data, sessionId, useSessions);
+				if (next !== void 0) rows.push(next);
 			}
 			// Setup health is shown for a repository and for a folder that is not a
 			// repository yet. The latter has no branch or counts to add below.
@@ -1186,24 +1646,24 @@ window.__ModuleLoader__.load({
 			// to the branch NAME's hover — the card is the checkout's verdict, not
 			// the branch's CV. The branch name is also the chip's own text, so a
 			// card row for it was pure repetition.
-			add("changes", formatFileBreakdown(data));
-			add("operation", data.operation === void 0 || data.operation === null ? void 0 : String(data.operation));
+			add(t("label.changes"), formatFileBreakdown(data));
+			add(t("label.operation"), data.operation === void 0 || data.operation === null ? void 0 : operationLabel(data.operation));
 			// WHICH checkout the badge describes, when it is a worktree. The chip shows
 			// the branch alone, so this row is the only place the tree is named.
-			add("worktree", worktreeDetail(data));
+			add(t("label.worktree"), worktreeDetail(data));
 			// The linked-but-unregistered state — the on-screen difference between
 			// "nothing to follow" and "the registration could not be written". Rides
 			// the detail payload, so it appears once the hover has fetched, exactly
 			// like the `checkout` row below it.
-			add("worktrees", linkedWorktreesDetail(data));
+			add(t("label.worktrees"), linkedWorktreesDetail(data));
 			// The conversation's OWN directory, present only when the badge is
 			// describing a followed worktree — the chip's branch and counts are the
 			// tree's in that case, so this is where the checkout's own state stays
 			// visible. Labelled `own checkout` because `checkout` now names the
 			// checkout a session-row card describes. Absent until the `detail=1`
 			// response lands, like commits/stash.
-			if (data.worktreeFollowed === true) add("own checkout", formatCheckoutDetail(data.checkout));
-			add("stash", data.stashCount === void 0 ? void 0 : data.stashCount + " stashed");
+			if (data.worktreeFollowed === true) add(t("label.ownCheckout"), formatCheckoutDetail(data.checkout));
+			add(t("label.stash"), data.stashCount === void 0 ? void 0 : t("file.stashCount", { n: data.stashCount }));
 			return rows;
 		}
 
@@ -1217,15 +1677,18 @@ window.__ModuleLoader__.load({
 		 * is the element that always exists — so a clean checkout, which has no
 		 * glyph, still opens the card from its branch name.
 		 */
-		function ChipCard({ info, detail }) {
+		function ChipCard({ info, detail, sessionId, useSessions, bounded }) {
 			const data = detail === void 0 ? info : detail;
-			const rows = statusRows(info, detail);
+			const rows = statusRows(info, detail, sessionId, useSessions);
 			const lineage = data.git === true ? lineageRows(data) : [];
+			const container = bounded === true
+				? { ...CARD_CONTAINER, width: "100%", maxWidth: "100%", maxHeight: "min(70vh, 420px)", overflowY: "auto" }
+				: CARD_CONTAINER;
 			return react_jsx_runtime.jsx("div", {
-				style: CARD_CONTAINER,
+				style: container,
 				children: [
 					...rows,
-					lineage.length === 0 ? null : react_jsx_runtime.jsx("div", { style: CARD_DIVIDER, children: "branch" }, "branch-divider"),
+					lineage.length === 0 ? null : react_jsx_runtime.jsx("div", { style: CARD_DIVIDER, children: t("label.branch") }, "branch-divider"),
 					...lineage
 				]
 			});
@@ -1258,6 +1721,26 @@ window.__ModuleLoader__.load({
 		function withTooltip(node, label, maxWidth) {
 			if (Tooltip === void 0) return node;
 			return react_jsx_runtime.jsx(Tooltip, { side: "top", portal: true, maxWidth, label, children: node });
+		}
+
+		/**
+		 * The chip's leading card. When the shell also seeds HoverCard and the
+		 * sessions service gives the card an action, use the interactive card so the
+		 * pointer may rest on it. Otherwise keep the read-only Tooltip fallback.
+		 */
+		function withChipCard(anchor, info, detail, sessionId, useSessions) {
+			const interactive = HoverCard !== void 0 && typeof sendGhAction === "function";
+			const content = react_jsx_runtime.jsx(ChipCard, { info, detail, sessionId, useSessions, bounded: interactive });
+			if (interactive) {
+				return react_jsx_runtime.jsx(HoverCard, {
+					anchor,
+					content,
+					openDelayMs: 600,
+					surface: "theme",
+					side: "start"
+				});
+			}
+			return withTooltip(anchor, () => content, 600);
 		}
 
 		/**
@@ -1321,7 +1804,7 @@ window.__ModuleLoader__.load({
 			if (!isBranchLink) return branchLabel;
 			return chipAnchor({
 				href: detail.compareUrl,
-				ariaLabel: "Compare " + info.branch + " with " + baseNameFor(info) + " on GitHub" + (sync === "" ? "" : ", " + (info.mainAhead || 0) + " ahead and " + (info.mainBehind || 0) + " behind " + baseNameFor(info)),
+				ariaLabel: t("branch.compare", { branch: info.branch, base: baseNameFor(info) }) + (sync === "" ? "" : t("branch.compareCounts", { ahead: info.mainAhead || 0, behind: info.mainBehind || 0, base: baseNameFor(info) })),
 				underline: hoveredLink === "branch",
 				onPointerEnter: () => setHoveredLink("branch"),
 				onPointerLeave: () => setHoveredLink(null),
@@ -1337,23 +1820,20 @@ window.__ModuleLoader__.load({
 		 * the branch name — wrapped in the one hover card. It is the chip card's ONLY
 		 * anchor: pointer rest here enables the detail=1 fetch.
 		 */
-		function chipLeadingHover(info, detail, tokenGlyph, branchInner, isBranchLink, setHovered) {
-			return withTooltip(
-				react_jsx_runtime.jsx("span", {
-					onPointerEnter: () => setHovered(true),
-					style: { display: "inline-flex", alignItems: "center", gap: "6px", flex: "none", cursor: isBranchLink ? "pointer" : "default" },
-					children: [tokenGlyph, react_jsx_runtime.jsx("span", {
-						key: "branch",
-						// A flex row aligns the branch name, the worktree tree and the sync
-						// suffix on one centre line. The 4px gap is the small breath before
-						// the tree; without it the tree touches the branch text.
-						style: { display: "inline-flex", alignItems: "center", gap: "4px" },
-						children: branchInner
-					})]
-				}),
-				() => react_jsx_runtime.jsx(ChipCard, { info, detail }),
-				600
-			);
+		function chipLeadingHover(info, detail, tokenGlyph, branchInner, isBranchLink, setHovered, sessionId, useSessions) {
+			const anchor = react_jsx_runtime.jsx("span", {
+				onPointerEnter: () => setHovered(true),
+				style: { display: "inline-flex", alignItems: "center", gap: "6px", flex: "none", cursor: isBranchLink ? "pointer" : "default" },
+				children: [tokenGlyph, react_jsx_runtime.jsx("span", {
+					key: "branch",
+					// A flex row aligns the branch name, the worktree tree and the sync
+					// suffix on one centre line. The 4px gap is the small breath before
+					// the tree; without it the tree touches the branch text.
+					style: { display: "inline-flex", alignItems: "center", gap: "4px" },
+					children: branchInner
+				})]
+			});
+			return withChipCard(anchor, info, detail, sessionId, useSessions);
 		}
 
 		/**
@@ -1401,7 +1881,7 @@ window.__ModuleLoader__.load({
 			}
 			return chipAnchor({
 				href: prUrl,
-				ariaLabel: prTokenLabel(info) + ", opens on GitHub in a new tab",
+				ariaLabel: prTokenLabel(info) + t("pr.opensNewTab"),
 				underline: hoveredLink === "pr",
 				onPointerEnter: () => setHoveredLink("pr"),
 				onPointerLeave: () => setHoveredLink(null),
@@ -1426,7 +1906,7 @@ window.__ModuleLoader__.load({
 		function chipWorktreeMark(info) {
 			if (info === void 0 || info === null || info.isWorktree !== true) return null;
 			const name = typeof info.worktreeName === "string" ? info.worktreeName : "";
-			const label = name === "" ? "linked worktree" : "linked worktree " + name;
+			const label = name === "" ? t("worktree.linked") : t("worktree.linkedNamed", { name });
 			const ink = "currentColor";
 			const path = (key, d, stroke, width = 4) =>
 				react_jsx_runtime.jsx("path", {
@@ -1521,7 +2001,7 @@ window.__ModuleLoader__.load({
 		 * always, `detail=1` on hover), because it is the only one that renders
 		 * them — see targetQuery.
 		 */
-		function ComposerGitChip({ sessionId }) {
+		function ComposerGitChip({ sessionId, useSessions }) {
 			const target = sessionId === void 0 ? void 0 : { kind: "session", id: sessionId };
 			// the PR/CI token is always on the chip, so its fetch is not gated
 			const info = useGitStatus(target, { pr: true });
@@ -1543,7 +2023,7 @@ window.__ModuleLoader__.load({
 					style: { display: "inline-flex", alignItems: "center", gap: "6px", flex: "none", cursor: "default" },
 					children: [setupGlyph, react_jsx_runtime.jsx("span", { children: t("setup.chip") })]
 				}, "setup-chip");
-				const setupHover = withTooltip(setupBody, () => react_jsx_runtime.jsx(ChipCard, { info, detail }), 600);
+				const setupHover = withChipCard(setupBody, info, detail, sessionId, useSessions);
 				return chipAssemble(setupHover, "", null, null);
 			}
 
@@ -1553,15 +2033,15 @@ window.__ModuleLoader__.load({
 			const isBranchLink = typeof detail?.compareUrl === "string" && detail.compareUrl.startsWith("https://");
 			const worktreeMark = chipWorktreeMark(info);
 			const branchInner = chipBranchInner(info, detail, isBranchLink, hoveredLink, setHovered, setHoveredLink, worktreeMark);
-			// The Tooltip's CHILD must not change element type once the detail payload
+			// The card anchor must not change element type once the detail payload
 			// lands, so the cluster span is the stable hover surface. ALWAYS wrapped.
-			const leadingHover = chipLeadingHover(info, detail, tokenGlyph, branchInner, isBranchLink, setHovered);
+			const leadingHover = chipLeadingHover(info, detail, tokenGlyph, branchInner, isBranchLink, setHovered, sessionId, useSessions);
 			const text = formatOperationToken(info);
 			const countHover = chipCountHover(info, detail, setHovered);
 			const prTokenHover = chipPrTokenHover(info, hoveredLink, setHoveredLink);
 			const chip = chipAssemble(leadingHover, text, countHover, prTokenHover);
-			// No Tooltip primitive (a shell that does not seed it): the leading cluster
-			// renders bare and the badge still works — the card is an enhancement.
+			// Without a card primitive, the leading cluster renders bare and the badge
+			// still works — the card is an enhancement.
 			return chip;
 		}
 
@@ -1743,7 +2223,7 @@ window.__ModuleLoader__.load({
 					ctx.inject(["locale"], (scopeCtx) => {
 						scopeCtx.effect(() => {
 							try {
-								const dispose = scopeCtx.locale.register(BADGE_NS, SETUP_MESSAGES);
+								const dispose = scopeCtx.locale.register(BADGE_NS, UI_MESSAGES);
 								translate = scopeCtx.locale.bind(BADGE_NS);
 								return dispose;
 							} catch (error) {
@@ -1754,6 +2234,46 @@ window.__ModuleLoader__.load({
 					});
 				} catch (error) {
 					console.error("[dsh-git-badge] UI locale unavailable:", error);
+				}
+			}
+			// The click-to-act path and the /gh picker share one sender. It sends the
+			// invocation as a conversation message, so the agent keeps its approval flow.
+			if (typeof ctx.inject === "function") {
+				try {
+					ctx.inject(["sessions"], (scope) => {
+						const send = async (sessionId, args) => {
+							const sessions = typeof scope.sessions === "function" ? scope.sessions() : scope.sessions;
+							const binding = sessions?.binding?.(sessionId);
+							const target = binding?.session;
+							if (target?.prompt === void 0) {
+								console.error("[dsh-git-badge] /gh: no prompt path (binding missing or session-less)", {
+									sessionId,
+									hasSessions: sessions !== void 0,
+									hasBinding: binding !== void 0
+								});
+								return { ok: false, error: "no-prompt-path" };
+							}
+							try {
+								const result = await target.prompt([{ type: "text", text: "/gh " + args }], "queue");
+								if (result !== void 0 && result !== null && result.ok === false) {
+									console.error("[dsh-git-badge] /gh submit refused:", result.error);
+									return { ok: false, error: result.error };
+								}
+								return { ok: true };
+							} catch (error) {
+								console.error("[dsh-git-badge] /gh submit failed:", error);
+								return { ok: false, error: String(error?.message ?? error) };
+							}
+						};
+						scope.effect(() => {
+							sendGhAction = send;
+							return () => {
+								if (sendGhAction === send) sendGhAction = void 0;
+							};
+						}, "dsh-git-badge: gh sender");
+					});
+				} catch (error) {
+					console.error("[dsh-git-badge] gh sender unavailable:", error);
 				}
 			}
 			// The /gh command contribution (the (+) commands menu): the state-aware
@@ -1767,7 +2287,7 @@ window.__ModuleLoader__.load({
 			// Guarded: a host without commandUi loses the menu entry, never the
 			// badges.
 			if (typeof ctx.inject === "function") {
-				ctx.inject(["commandUi", "sessions"], (scope) => {
+				ctx.inject(["commandUi"], (scope) => {
 					try {
 					scope.effect(() => scope.commandUi.register({
 						name: "gh",
@@ -1805,7 +2325,7 @@ window.__ModuleLoader__.load({
 									const actions = ghSkillActions(info);
 									return actions.map((action) => ({
 										label: "/gh " + action.args,
-										detail: action.args === "setup" ? setupReason(info) : action.why,
+										detail: actionWhy(action, info),
 										args: action.args,
 										...action.danger === true ? { confirmation: cleanGate() } : {}
 									}));
@@ -1823,21 +2343,11 @@ window.__ModuleLoader__.load({
 								// binding.session.prompt(content, "queue") is exactly what
 								// the composer's send() calls.
 								const sessionId = session?.sessionId;
-								const sessions = typeof scope.sessions === "function" ? scope.sessions() : scope.sessions;
-								const binding = sessions?.binding?.(sessionId);
-								const target = binding?.session;
-								if (target?.prompt === void 0) {
-									console.error("[dsh-git-badge] /gh: no prompt path (binding missing or session-less)", {
-										sessionId,
-										hasSessions: sessions !== void 0,
-										hasBinding: binding !== void 0
-									});
+								if (typeof sendGhAction !== "function") {
+									console.error("[dsh-git-badge] /gh: no prompt path (sender unavailable)", { sessionId });
 									return;
 								}
-								const result = await target.prompt([{ type: "text", text: "/gh " + option.args }], "queue");
-								if (result !== void 0 && result !== null && result.ok === false) {
-									console.error("[dsh-git-badge] /gh submit refused:", result.error);
-								}
+								await sendGhAction(sessionId, option.args);
 							}
 						}
 					}), "dsh-git-badge: /gh contribution");
@@ -2017,6 +2527,12 @@ window.__ModuleLoader__.load({
 						? "off (this shell seeds no Tooltip primitive) — the chip renders uncarded."
 						: "on (shell Tooltip primitive).")
 			);
+			console.info(
+				"[dsh-git-badge] click-to-act card = " +
+					(HoverCard === void 0
+						? "off (this shell seeds no HoverCard primitive)."
+						: "on (shell HoverCard primitive).")
+			);
 		}
 
 		exports.apply = apply;
@@ -2025,7 +2541,7 @@ window.__ModuleLoader__.load({
 		// Additive; the host reads apply/inject and ignores the rest. The suite
 		// drives these to assert the REQUEST contract — which surface asks for the
 		// expensive extras — without a browser, a fetch or a network.
-		exports.__internals = { targetQuery, worktreeDetail, linkedWorktreesDetail, ghSkillActions, cleanGate, moveCategory };
+		exports.__internals = { targetQuery, worktreeDetail, linkedWorktreesDetail, ghSkillActions, cleanGate, moveCategory, nextStepStatusKey };
 		return module.exports;
 	}
 });
