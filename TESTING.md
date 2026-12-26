@@ -15,7 +15,7 @@ it loads `lib/client.js` — the real bundle — behind a stub module loader and
 renders both registered surfaces, so the glyph/severity rules, the row's
 "never show the branch" rule and the worktree-name suppression are asserted
 rather than eyeballed. Nothing boots DSH, so it costs no restart and cannot end
-your session. CI runs the same command on Node 24.22.3
+your session. CI runs the same command on Node 24.22.3 and 26.13.1
 (`.github/workflows/test.yml`).
 
 Layout:
