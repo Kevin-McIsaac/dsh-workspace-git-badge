@@ -10,6 +10,8 @@ npm. 0.6.0 is the first release recorded here.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-26
+
 ### Added
 
 - **Setup and health states for new repositories.** A folder that is not a
@@ -44,6 +46,8 @@ npm. 0.6.0 is the first release recorded here.
 - **SSH URI remotes with a port.** The hover card keeps the transport port out
   of the compare link. `ssh://git@example.com:2222/group/project.git` now links
   to `https://example.com/group/project`.
+- **Runtime `/gh` skill source.** The packaged skill now reaches the host skill
+  registry with the string source it requires.
 
 ## [0.24.0] - 2026-12-26
 
