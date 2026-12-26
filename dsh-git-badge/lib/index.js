@@ -560,14 +560,16 @@ function shortenPath(name) {
 
 /**
  * Convert a remote URL to the hosted repo's WEB root: https stays https,
- * `git@host:path` ssh syntax converts, a `.git` suffix is stripped. Null when
- * the URL is neither form — the caller decides what a null is worth.
+ * `ssh://[user@]host[:port]/path` drops the transport port, and
+ * `git@host:path` ssh syntax converts. A `.git` suffix is stripped. Null
+ * when the URL is none of those forms — the caller decides what a null is worth.
  */
 function remoteToWebUrl(raw) {
 	const trimmed = raw.trim().replace(/\.git$/u, "");
 	const https = trimmed.match(/^https:\/\/([^/]+)\/(.+?)\/?$/u);
-	const ssh = trimmed.match(/^[^@]+@([^:]+):(.+)$/u);
-	const web = https !== null ? https[1] + "/" + https[2] : ssh !== null ? ssh[1] + "/" + ssh[2] : null;
+	const sshUrl = trimmed.match(/^ssh:\/\/(?:[^@/]+@)?([^:/]+)(?::\d+)?\/(.+?)\/?$/u);
+	const ssh = sshUrl === null && !trimmed.startsWith("ssh://") ? trimmed.match(/^[^@]+@([^:]+):(.+)$/u) : null;
+	const web = https !== null ? https[1] + "/" + https[2] : sshUrl !== null ? sshUrl[1] + "/" + sshUrl[2] : ssh !== null ? ssh[1] + "/" + ssh[2] : null;
 	if (web === null) return null;
 	try {
 		const url = new URL("https://" + web);

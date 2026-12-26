@@ -30,6 +30,9 @@ npm. 0.6.0 is the first release recorded here.
   layout and a hidden measurement copy, so the card follows its content up to a
   360px cap. Long next-step text no longer wraps in a 244px popup, and short
   cards do not force an oversized box.
+- **SSH URI remotes with a port.** The hover card keeps the transport port out
+  of the compare link. `ssh://git@example.com:2222/group/project.git` now links
+  to `https://example.com/group/project`.
 
 ## [0.24.0] - 2026-12-26
 

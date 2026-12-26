@@ -692,6 +692,33 @@ test("the detail payload vouches a https compare URL", async (t) => {
 	assert.equal(none.compareUrl, void 0);
 });
 
+test("the detail payload drops an SSH URI port from the compare link", async (t) => {
+	const repo = await makeRepo(t);
+	await repo.commit("base");
+	await repo.git(["remote", "add", "origin", "ssh://git@example.com:2222/group/project.git"]);
+	await runGit(repo.root, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+	await repo.commit("on branch work");
+	const withPort = await gitStatus(repo.root, true);
+	assert.equal(withPort.repoUrl, "https://example.com/group/project");
+	assert.equal(withPort.compareUrl, "https://example.com/group/project/compare/main...main");
+	// The URI form also works without a port and without a user.
+	await repo.git(["remote", "set-url", "origin", "ssh://git@example.com/group/project.git"]);
+	assert.equal((await gitStatus(repo.root, true)).repoUrl, "https://example.com/group/project");
+	await repo.git(["remote", "set-url", "origin", "ssh://example.com/group/project.git"]);
+	assert.equal((await gitStatus(repo.root, true)).repoUrl, "https://example.com/group/project");
+	// The SCP-like form and the HTTPS form stay unchanged.
+	await repo.git(["remote", "set-url", "origin", "git@example.com:group/project.git"]);
+	assert.equal((await gitStatus(repo.root, true)).repoUrl, "https://example.com/group/project");
+	await repo.git(["remote", "set-url", "origin", "https://example.com/group/project.git"]);
+	assert.equal((await gitStatus(repo.root, true)).repoUrl, "https://example.com/group/project");
+	// A URI with a non-numeric port must not fall through to the SCP-like parser.
+	await repo.git(["remote", "set-url", "origin", "ssh://git@example.com:bad/group/project.git"]);
+	assert.equal((await gitStatus(repo.root, true)).repoUrl, null);
+	// A non-hosted URL still has no web root.
+	await repo.git(["remote", "set-url", "origin", "file:///tmp/repo.git"]);
+	assert.equal((await gitStatus(repo.root, true)).repoUrl, null);
+});
+
 test("the detail payload carries ahead/behind vs main", async (t) => {
 	const repo = await makeRepo(t);
 	await repo.commit("base");
