@@ -18,7 +18,9 @@ awareness directly into your workflow:
 
 ![Dark-mode sidebar session rows: a green tick in the trailing strip for a merge-ready pull request, a red cross for failing CI, and an in-sync disc when there is nothing to do](docs/images/session-rows.svg)
 
-Both are updated within seconds of any commit, checkout, stage or file
+3. **Setup and health states**: the badge stays visible when the folder is not a git repository yet, or when `git` cannot run. A setup gear opens a card that names the missing piece: a repository, your name and email, a remote, or a missing or logged-out `gh`. Blocking setup (no repository, missing `git`, missing identity) leads the next action; a missing remote or GitHub login stays a hint. The `/gh setup` verb guides each fix and asks before it changes anything. The new setup text is available in English and Chinese.
+
+The chip and the row update within seconds of any commit, checkout, stage or file
 edit — including inside a linked  [worktree](#Worktrees) for safe isolation of parallel dhs working session.
 
 ## Install
@@ -79,7 +81,8 @@ registry owns.
 - The running DSH release can require a newer Node. DSH 0.3.0-rc.4 requires
   Node.js 24.22.3 or newer in the 24.x line, or 26.13.1 or newer.
 - `gh` on PATH, authenticated, for the PR/CI token and the row's `merge`/`review`
-  actions — otherwise those are silently absent and everything else still works
+  actions. If it is missing or logged out, the badge still works and setup
+  reports the missing login as a hint.
 
 ## License
 

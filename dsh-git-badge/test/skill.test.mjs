@@ -57,6 +57,19 @@ test("/gh push handles an upstream that names a different branch", () => {
 	assert.match(FLAT, /upstream names a different branch/, "it names the case");
 });
 
+test("/gh setup names each missing piece and keeps the fixes behind explicit consent", () => {
+	for (const needle of ["/gh setup", "git init", "git config", "git remote add", "gh auth login", "git-scm.com"]) {
+		assert.ok(FLAT.includes(needle), `the setup verb must document ${needle}`);
+	}
+	assert.match(FLAT, /Never guess a name, an email or a remote URL/, "it forbids invented identity and remotes");
+	assert.match(FLAT, /do not start it yourself/, "the interactive login is not started by the agent");
+	assert.match(FLAT, /Never ask the user to paste a token/, "the skill never asks for a credential in chat");
+});
+
+test("the hard rules require an explicit yes for every setup change", () => {
+	assert.match(FLAT, /Never `git init`, set `user.name` or `user.email`, add a remote/, "setup changes are gated too");
+});
+
 // ---------------------------------------------------------------------------
 // the menu entry (client half): /gh clean appears only with untracked files,
 // last, and carrying the host's risk gate
@@ -131,4 +144,3 @@ test("the plugin's apply() registers the /gh skill with the host registry", asyn
 	assert.match(registeredSkills[0].content, /^# gh/m, "the body is the packaged markdown");
 	assert.equal(registeredSkills[0].content.startsWith("---"), false, "frontmatter is stripped from the body");
 });
-

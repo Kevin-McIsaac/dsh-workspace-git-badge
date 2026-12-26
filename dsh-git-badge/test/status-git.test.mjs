@@ -6,13 +6,109 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { config, gitStatus, nextActions, outerGitDir, runGit as pluginRunGit, seedOrder } from "../lib/index.js";
-import { makeRepo, makeTempDir, runGit, runGitSafe } from "../test-support/repo.mjs";
+import { config, ghHealthState, gitStatus, nextActions, outerGitDir, runGit as pluginRunGit, seedOrder } from "../lib/index.js";
+import { githubRepo, makeRepo, makeTempDir, runGit, runGitSafe } from "../test-support/repo.mjs";
 import { spyOn, waitFor } from "../test-support/harness.mjs";
 
-test("a non-repository directory is a definitive { git: false }", async (t) => {
+test("a non-repository directory is { git: false } with a setup issue", async (t) => {
 	const dir = await makeTempDir(t, "dsh-git-badge-nonrepo-");
-	assert.deepEqual(await gitStatus(dir), { git: false });
+	const info = await gitStatus(dir);
+	assert.equal(info.git, false);
+	assert.deepEqual(info.setup, { issues: [{ code: "not-repository", blocking: true }] });
+	assert.equal(info.next?.args, "setup");
+	assert.equal(info.rowToken, "setup");
+});
+
+test("a healthy repository with a remote has no setup issues", async (t) => {
+	const repo = await makeRepo(t);
+	await repo.commit("initial");
+	await repo.git(["remote", "add", "origin", "https://example.com/repo.git"]);
+	const info = await gitStatus(repo.root);
+	assert.equal(info.git, true);
+	assert.equal(info.setup, void 0);
+});
+
+test("a repository with no remote gets a non-blocking no-remote issue", async (t) => {
+	const repo = await makeRepo(t);
+	await repo.commit("initial");
+	const info = await gitStatus(repo.root);
+	assert.deepEqual(info.setup, { issues: [{ code: "no-remote", blocking: false }] });
+	assert.equal(info.rowToken, "in sync", "a hint does not take the row token");
+	assert.equal(info.next, void 0, "and no primary suggestion");
+	const withPr = await gitStatus(repo.root, false, true);
+	const setup = withPr.actions?.find((action) => action.args === "setup");
+	assert.ok(setup, "the picker still offers /gh setup");
+	assert.equal(setup.primary, void 0, "as a standing option, not the next step");
+});
+
+test("missing git identity is a blocking setup issue", async (t) => {
+	const repo = await makeRepo(t);
+	await repo.commit("initial");
+	await repo.git(["config", "--unset", "user.name"]);
+	await repo.git(["config", "--unset", "user.email"]);
+	const empty = join(await makeTempDir(t, "dsh-git-badge-config-"), "empty");
+	await writeFile(empty, "");
+	const previous = { global: process.env.GIT_CONFIG_GLOBAL, system: process.env.GIT_CONFIG_SYSTEM };
+	process.env.GIT_CONFIG_GLOBAL = empty;
+	process.env.GIT_CONFIG_SYSTEM = empty;
+	t.after(() => {
+		if (previous.global === void 0) delete process.env.GIT_CONFIG_GLOBAL;
+		else process.env.GIT_CONFIG_GLOBAL = previous.global;
+		if (previous.system === void 0) delete process.env.GIT_CONFIG_SYSTEM;
+		else process.env.GIT_CONFIG_SYSTEM = previous.system;
+	});
+	const info = await gitStatus(repo.root);
+	const issue = info.setup?.issues.find((candidate) => candidate.code === "identity-missing");
+	assert.deepEqual(issue, { code: "identity-missing", blocking: true, missing: ["user.name", "user.email"] });
+	assert.equal(info.next?.args, "setup");
+	assert.equal(info.rowToken, "setup");
+});
+
+/** Stub the setup health `gh` call and keep the PR read quiet. */
+function stubGhHealth(t, result) {
+	const calls = [];
+	const previous = { health: config.ghHealthRunner, pr: config.prRunner };
+	config.ghHealthRunner = (cmd, args) => {
+		calls.push(args.join(" "));
+		return Promise.resolve(result);
+	};
+	config.prRunner = () => Promise.resolve({ stdout: null, exitCode: 1 });
+	t.after(() => {
+		config.ghHealthRunner = previous.health;
+		config.prRunner = previous.pr;
+		ghHealthState.clear();
+	});
+	return calls;
+}
+
+test("a missing gh is reported as a setup hint on a GitHub origin", async (t) => {
+	ghHealthState.clear();
+	const repo = await githubRepo(t);
+	const calls = stubGhHealth(t, { stdout: null, missing: true });
+	await gitStatus(repo.root, false, true);
+	await waitFor(() => ghHealthState.get(repo.root)?.value?.code === "gh-missing");
+	const info = await gitStatus(repo.root, false, true);
+	const issue = info.setup?.issues.find((candidate) => candidate.code === "gh-missing");
+	assert.deepEqual(issue, { code: "gh-missing", blocking: false });
+	assert.ok(calls.some((call) => call === "auth status"), "the health read asks gh auth status");
+});
+
+test("a logged-out gh is a setup hint, and a non-GitHub remote asks gh nothing", async (t) => {
+	ghHealthState.clear();
+	const github = await githubRepo(t);
+	const calls = stubGhHealth(t, { stdout: null, exitCode: 1 });
+	await gitStatus(github.root, false, true);
+	await waitFor(() => ghHealthState.get(github.root)?.value?.code === "gh-signed-out");
+	const signedOut = await gitStatus(github.root, false, true);
+	assert.ok(signedOut.setup?.issues.some((candidate) => candidate.code === "gh-signed-out"));
+
+	ghHealthState.clear();
+	const local = await makeRepo(t);
+	await local.commit("initial");
+	const before = calls.length;
+	const info = await gitStatus(local.root, false, true);
+	assert.equal(calls.length, before, "the gh health read is gated on a GitHub origin");
+	assert.ok(!info.setup?.issues.some((candidate) => candidate.code === "gh-missing"));
 });
 
 test("a clean repository is green-shaped, with no operation in progress", async (t) => {
@@ -438,6 +534,36 @@ test("rowToken: a clean checkout derives the idle verdict; a non-repository deri
 		assert.equal(result.rowToken, null, label);
 		assert.equal(result.rowSeverity, null, label);
 	}
+});
+
+test("setup ranks first only when it blocks, and non-blocking setup stays a hint", () => {
+	const blocked = nextActions({
+		...ROW_BASE,
+		stagedFiles: 1,
+		setup: { issues: [{ code: "identity-missing", blocking: true, missing: ["user.name"] }] }
+	});
+	assert.equal(blocked.rowToken, "setup");
+	assert.equal(blocked.rowSeverity, "warn");
+	assert.equal(blocked.next?.args, "setup", "the blocking issue is the next step");
+	assert.equal(blocked.actions[0].args, "setup");
+	assert.ok(blocked.actions.some((action) => action.args === "commit"), "other actions remain available");
+
+	const hint = nextActions({
+		...ROW_BASE,
+		setup: { issues: [{ code: "no-remote", blocking: false }] }
+	});
+	assert.equal(hint.rowToken, "in sync", "a hint does not take the row token");
+	assert.equal(hint.next, null);
+	const standing = hint.actions.find((action) => action.args === "setup");
+	assert.ok(standing, "the picker still offers /gh setup");
+	assert.equal(standing.primary, void 0);
+
+	const noRepo = nextActions({ git: false, setup: { issues: [{ code: "not-repository", blocking: true }] } });
+	assert.equal(noRepo.rowToken, "setup");
+	assert.equal(noRepo.next?.args, "setup");
+	assert.deepEqual(noRepo.actions.map((action) => action.args), ["setup"]);
+	const noGit = nextActions({ git: false, setup: { issues: [{ code: "git-unavailable", blocking: true }] } });
+	assert.equal(noGit.rowSeverity, "error");
 });
 
 test("row-only rules never enter actions or next, but still set rowToken", () => {

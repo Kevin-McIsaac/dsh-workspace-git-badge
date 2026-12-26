@@ -8,6 +8,18 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 Versions before 0.6.0 predate this file; their history is in `git log` and on
 npm. 0.6.0 is the first release recorded here.
 
+## [Unreleased]
+
+### Added
+
+- **Setup and health states for new repositories.** A folder that is not a
+  git repository, a missing `git`, a missing identity, a missing remote, and a
+  missing or logged-out `gh` now appear on the badge and its hover cards.
+  Blocking setup (no repository, missing `git`, missing identity) leads the
+  action; a missing remote or GitHub login stays a hint. `/gh setup` guides
+  each fix and asks before it changes anything. The new setup text is
+  available in English and Chinese.
+
 ## [0.24.0] - 2026-12-26
 
 ### Changed

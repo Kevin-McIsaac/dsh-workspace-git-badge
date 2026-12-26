@@ -249,6 +249,12 @@ the checkout and the pull request rides upstream's own
   request to carry `pr=1` only. And `pr=1` requires `gh` on PATH, authenticated,
   and a `github.com` `origin` — verify with `gh pr view` in the same directory
   before concluding the token is broken.
+- **Setup/health changed** → the suite covers a non-repository, missing
+  identity, no remote, and a missing/logged-out `gh`, plus the setup token and
+  the `/gh setup` safety rules. In a session whose folder is not a repository,
+  confirm the chip says `set up git` and the hover card names the issue. The
+  `/gh setup` live proof needs a real agent turn and a user who answers yes.
+  Localization covers the new setup strings; other badge text remains English.
 - **Worktree selection changed** → the suite covers the parser, the
   working-directory projection, the same-checkout and subdirectory cases, the
   watcher a follow needs, and the route's session/workspace split. The live proof

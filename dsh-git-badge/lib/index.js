@@ -141,6 +141,14 @@ const config = {
 	 */
 	prRunner: null,
 	/**
+	 * Cached GitHub-login health: setup reports a missing or logged-out gh. It is
+	 * TTL-bounded and refreshed out of band, so a setup hint never delays a route.
+	 */
+	ghHealthTtlMs: 60000,
+	ghHealthTimeoutMs: 3000,
+	/** Invoker for `gh auth status`; null falls back to prRunner, then the real CLI. */
+	ghHealthRunner: null,
+	/**
 	 * Worktree-aware status: "auto" lets a SESSION-targeted badge follow the one
 	 * linked worktree the session registered for itself, so a conversation doing
 	 * its work in a worktree reports that tree instead of the main checkout its
@@ -503,6 +511,38 @@ function prStatusFor(toplevel, branch, notify) {
 		return value;
 	});
 }
+
+/**
+ * GitHub-login health for setup: `gh` missing or logged out. The verdict is
+ * cached by toplevel and refreshed out of band, like the PR read. Only a
+ * GitHub origin asks for it. A timeout produces no issue, not a false one.
+ */
+const ghHealthState = new Map();
+
+async function readGhHealth(toplevel) {
+	const out = await (config.ghHealthRunner ?? config.prRunner ?? runCli)("gh", ["auth", "status"], {
+		cwd: toplevel,
+		timeout: config.ghHealthTimeoutMs,
+		env: { GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_PAGER: "cat", NO_COLOR: "1" }
+	});
+	if (out.missing === true) return { code: "gh-missing" };
+	if (out.stdout === null) return out.exitCode === void 0 ? undefined : { code: "gh-signed-out" };
+	return { code: "gh-ok" };
+}
+
+function ghHealthFor(toplevel, notify) {
+	if (config.prStatus === "off") return undefined;
+	return singleFlight(ghHealthState, toplevel, {
+		ttlMs: config.ghHealthTtlMs,
+		keepValue: true,
+		serve: (state) => state.value
+	}, async (record) => {
+		const value = await readGhHealth(toplevel).catch(() => void 0);
+		const changed = JSON.stringify(record.value ?? null) !== JSON.stringify(value ?? null);
+		if (changed) notify?.(toplevel);
+		return value;
+	});
+}
 //#endregion
 
 /**
@@ -718,6 +758,31 @@ const OPERATION_NEXT = {
 	bisect: void 0
 };
 
+/** English reasons for the setup action. The client localizes the same codes. */
+const SETUP_REASONS = {
+	"not-repository": "this folder is not a git repository yet",
+	"git-unavailable": "git is unavailable",
+	"identity-missing": "git needs your name and email",
+	"no-remote": "this repository has no remote",
+	"gh-missing": "the GitHub CLI is not installed",
+	"gh-signed-out": "the GitHub CLI is not logged in"
+};
+
+/** The human reason for one setup issue, or its code as a fallback. */
+function setupIssueReason(issue) {
+	return SETUP_REASONS[issue?.code] ?? String(issue?.code ?? "setup");
+}
+
+/** Only a git that cannot run is loud. A missing repository or identity is a warning. */
+function setupSeverity(issue) {
+	return issue?.code === "git-unavailable" ? "error" : "warn";
+}
+
+/** A remote URL that points at github.com. A local string test; no network. */
+function isGitHubUrl(raw) {
+	return /(^|[/@.])github\.com[:/]/i.test(String(raw ?? "").trim());
+}
+
 /**
  * The configurable action ranking. Every rule carries a category; the order
  * below (first match wins) is the default, and a user can override it by
@@ -808,7 +873,10 @@ function seedOrder() {
  * @returns {{ args: string|null, cat: string, command: string|undefined, why: string, what: string, token: string|null, severity: string|null } | null}
  */
 function nextStepRules(info) {
-	if (info === void 0 || info === null || info.git !== true) return null;
+	if (info === void 0 || info === null) return null;
+	const setupIssues = Array.isArray(info.setup?.issues) ? info.setup.issues : [];
+	const blockingSetup = setupIssues.find((issue) => issue.blocking === true) ?? null;
+	if (info.git !== true && blockingSetup === null) return null;
 	const unmerged = info.unmergedFiles || 0;
 	const plural = (n) => (n === 1 ? "" : "s");
 	const ahead = info.ahead || 0;
@@ -825,6 +893,10 @@ function nextStepRules(info) {
 	// error | warn | success | business. The client holds no token-to-colour map,
 	// so the chip and the row cannot disagree about how loud a state is.
 	const add = (cat, args, why, what, command, token, severity) => rules.push({ cat, args, why, what, command, token, severity });
+
+	if (blockingSetup !== null) {
+		add("setup", "setup", setupIssueReason(blockingSetup), "finish the git setup", void 0, "setup", setupSeverity(blockingSetup));
+	}
 
 	if (info.operation !== void 0 && info.operation !== null) {
 		const op = String(info.operation);
@@ -908,6 +980,13 @@ function nextStepRules(info) {
 	// is not the default; `clean` last and flagged, because a destructive verb
 	// whose intent git status cannot reveal must never be suggested.
 	const standing = [];
+	if (blockingSetup === null && setupIssues.length > 0) {
+		standing.push({
+			args: "setup",
+			why: setupIssueReason(setupIssues[0]),
+			what: "finish the git setup"
+		});
+	}
 	if (hasPr) {
 		standing.push({
 			args: `pr view ${pr.number}`,
@@ -928,6 +1007,8 @@ function nextStepRules(info) {
 
 	const order = readOrder();
 	const rank = (cat) => {
+		// Setup is a precondition, not a reorderable class: when it blocks, it leads.
+		if (cat === "setup") return -1;
 		const at = order.indexOf(cat);
 		return at === -1 ? order.length : at;
 	};
@@ -1002,6 +1083,20 @@ function nextActions(info) {
 }
 
 /**
+ * Attach the ranked action and the row verdict to a status response. One helper
+ * keeps the normal, non-repository and git-unavailable paths on the same rules.
+ */
+function attachDerivedActions(info, wantPr) {
+	const { actions, next, rowToken, rowWhy, rowSeverity } = nextActions(info);
+	if (next !== null) info.next = next;
+	if (rowToken !== null) info.rowToken = rowToken;
+	if (rowWhy !== null) info.rowTokenWhy = rowWhy;
+	if (rowSeverity !== null) info.rowSeverity = rowSeverity;
+	if (wantPr && actions.length > 0) info.actions = actions;
+	return info;
+}
+
+/**
  * The ✎n NAMES — the one part of the count the numbers cannot answer ("what are
  * these?"). Hover-gated with the rest of detail=1, so no refresh pays for it.
  * Posture: RELATIVE names only (git's own output, never absolute — AGENTS.md
@@ -1061,6 +1156,43 @@ async function attachBranchCommits(info, toplevel, baseRef, logHead) {
 }
 
 /**
+ * Local git setup health: missing identity and missing remote. These are two
+ * cheap local calls that overlap the status walk. A git call that times out
+ * adds no issue rather than a false one.
+ */
+async function readLocalSetup(toplevel) {
+	const [identityOut, remoteOut] = await Promise.all([
+		runGit(toplevel, ["config", "--get-regexp", "^user\\.(name|email)$"]),
+		runGit(toplevel, ["remote", "-v"])
+	]);
+	const issues = [];
+	const identity = new Set();
+	if (identityOut.stdout !== null) {
+		for (const line of identityOut.stdout.split("\n")) {
+			const match = /^(user\.(?:name|email))\s+(.*)$/u.exec(line);
+			if (match !== null && match[2].trim() !== "") identity.add(match[1]);
+		}
+	}
+	if (identityOut.stdout !== null || identityOut.exitCode === 1) {
+		const missing = ["user.name", "user.email"].filter((key) => !identity.has(key));
+		if (missing.length > 0) issues.push({ code: "identity-missing", blocking: true, missing });
+	}
+	let originUrl;
+	if (remoteOut.stdout !== null) {
+		const lines = remoteOut.stdout.split("\n").filter((line) => line.trim() !== "");
+		if (lines.length === 0) issues.push({ code: "no-remote", blocking: false });
+		for (const line of lines) {
+			const tab = line.indexOf("\t");
+			if (tab === -1) continue;
+			if (line.slice(0, tab) !== "origin") continue;
+			originUrl = line.slice(tab + 1).replace(/ \(fetch\)$/u, "");
+			break;
+		}
+	}
+	return { issues, originUrl };
+}
+
+/**
  * Git status for dir; { git: false } when dir is not a repository,
  * GIT_DEGRADED on transient git failure.
  *
@@ -1086,13 +1218,21 @@ async function gitStatusUncached(dir, wantDetail, wantPr) {
 	const top = await runGit(dir, ["rev-parse", "--show-toplevel", "--absolute-git-dir"]);
 	if (top.stdout === null) {
 		// git ran and rejected ("not a repository") is a definitive answer;
-		// timeout / missing binary is transient
-		return top.exitCode !== void 0 ? { git: false } : GIT_DEGRADED;
+		// timeout / missing binary is a setup issue, not an ordinary state.
+		const issue = top.exitCode !== void 0
+			? { code: "not-repository", blocking: true }
+			: { code: "git-unavailable", blocking: true, reason: top.missing === true ? "missing" : "timeout" };
+		const info = { git: false, setup: { issues: [issue] } };
+		if (top.exitCode === void 0) info.error = GIT_DEGRADED.error;
+		return attachDerivedActions(info, wantPr);
 	}
 	const topLines = top.stdout.trim().split("\n");
 	const toplevel = (topLines[0] ?? "").trim();
-	if (toplevel === "") return { git: false };
+	if (toplevel === "") {
+		return attachDerivedActions({ git: false, setup: { issues: [{ code: "not-repository", blocking: true }] } }, wantPr);
+	}
 	const gitDir = (topLines[1] ?? "").trim();
+	const localSetupPromise = readLocalSetup(toplevel);
 	// A linked worktree's git dir carries a `commondir` file pointing back at
 	// the shared git dir; a main worktree's does not. Stat'ing it costs nothing
 	// extra — `gitDir` came from the invocation above. A submodule also has an
@@ -1160,6 +1300,14 @@ async function gitStatusUncached(dir, wantDetail, wantPr) {
 		ahead: parsed.ahead,
 		behind: parsed.behind
 	};
+	const localSetup = await localSetupPromise;
+	const setupIssues = [...localSetup.issues];
+	if (wantPr && config.prStatus !== "off" && localSetup.originUrl !== void 0 && isGitHubUrl(localSetup.originUrl)) {
+		const ghHealth = ghHealthFor(toplevel, notifyChange);
+		if (ghHealth?.code === "gh-missing") setupIssues.push({ code: "gh-missing", blocking: false });
+		else if (ghHealth?.code === "gh-signed-out") setupIssues.push({ code: "gh-signed-out", blocking: false });
+	}
+	if (setupIssues.length > 0) info.setup = { issues: setupIssues };
 	// Is this the repository's DEFAULT branch? main/master with no pull request
 	// is that branch's normal state, and "open a pull request for this branch" is
 	// nonsense there, so the surfaces suppress it. Cached and refreshed out of
@@ -1250,13 +1398,7 @@ async function gitStatusUncached(dir, wantDetail, wantPr) {
 	// pure derivation, and the sidebar row now reads the node half's token
 	// instead of re-deriving it); the full action list is sent only for `pr=1`,
 	// the surfaces that have a picker, so a row's payload stays lean.
-	const { actions, next, rowToken, rowWhy, rowSeverity } = nextActions(info);
-	if (next !== null) info.next = next;
-	if (rowToken !== null) info.rowToken = rowToken;
-	if (rowWhy !== null) info.rowTokenWhy = rowWhy;
-	if (rowSeverity !== null) info.rowSeverity = rowSeverity;
-	if (wantPr && actions.length > 0) info.actions = actions;
-	return info;
+	return attachDerivedActions(info, wantPr);
 }
 
 /** In-flight status reads, so N callers asking at once share one `git status`. */
@@ -2029,6 +2171,8 @@ export {
 	summarizeChecks,
 	prStatusFor,
 	prState,
+	ghHealthFor,
+	ghHealthState,
 	selectedWorktrees,
 	statusInFlight,
 	watchWorkspace,
