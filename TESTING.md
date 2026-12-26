@@ -262,6 +262,15 @@ the checkout and the pull request rides upstream's own
   the sessions service present: the transcript shows `/gh <args>` and the card
   shows the send state. To check Chinese, set the DSH language and reopen the
   card.
+- **Secret warning changed** → the suite covers the pending-change scanner, the
+  high-confidence rules, the `.gitignore` behavior, the commit suppression, the
+  `/gh secrets` action, the key glyph, both hover cards, and both languages. The
+  live proof needs one untracked `.env` with a test token: hover the chip and the
+  row, confirm the red key and the `secrets` row, and confirm the commit
+  suggestion is replaced by `/gh secrets`. Add the file to `.gitignore` and
+  confirm the warning clears. The `/gh commit` skill must refuse while a finding
+  exists. The scanner reports paths and rule names only. Terminal `git commit`
+  is not blocked; no hook is installed.
 - **Worktree selection changed** → the suite covers the parser, the
   working-directory projection, the same-checkout and subdirectory cases, the
   watcher a follow needs, and the route's session/workspace split. The live proof

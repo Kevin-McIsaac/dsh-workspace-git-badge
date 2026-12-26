@@ -1,7 +1,7 @@
 ---
 name: gh
-description: Git and GitHub operations for the current checkout, driven by an invocation argument — /gh push, /gh pr, /gh pull, /gh commit, /gh checks <n>, /gh setup, or bare /gh to do the single highest-priority next action.
-whenToUse: When the user picks a git action from the commands menu (/gh push, /gh pr, /gh setup, …) or asks to sync, publish, set up, or open a pull request for the checkout they are working in.
+description: Git and GitHub operations for the current checkout, driven by an invocation argument — /gh push, /gh pr, /gh pull, /gh secrets, /gh commit, /gh checks <n>, /gh setup, or bare /gh to do the single highest-priority next action.
+whenToUse: When the user picks a git action from the commands menu (/gh push, /gh pr, /gh setup, …) or asks to sync, publish, set up, check secrets, or open a pull request for the checkout they are working in.
 ---
 
 # gh — git/GitHub actions for this checkout
@@ -37,6 +37,9 @@ unstaged / untracked / unmerged), plus any in-progress operation marker
   `git add -p && git commit` for unstaged edits, `git add -A && git commit`
   only for untracked-only changes, which `add -p` cannot see); `gh pr checks
   <n> --watch` when CI fails. Clean and synced → say so and stop.
+
+  Before staging or committing, run the secret scanner from `/gh secrets`.
+  If it reports a finding, stop and report it. Do not stage or commit.
 
   Three first-match cases have no verb of their own and belong to the row's
   triage: a pull request whose `mergeState` is `DIRTY` (base conflict),
@@ -85,7 +88,17 @@ unstaged / untracked / unmerged), plus any in-progress operation marker
 - **`/gh pull`** — `git pull --ff-only`. On failure, report the divergence and
   ask; do not merge or rebase without the user choosing.
 
-- **`/gh commit`** — commit the current work: `git commit` when work is already
+- **`/gh secrets`** — run the packaged secret scanner for the current checkout:
+  `{{SECRETS_SCAN}}`
+  It checks pending changes only. It prints one line per finding, with the path
+  and rule name. It never prints the secret value. If it reports a finding,
+  stop. Report the paths and rules. Do not stage or commit. A tracked finding
+  must be removed. An untracked file can be ignored by adding it to
+  `.gitignore`. There is no allowlist.
+
+- **`/gh commit`** — first run the secret scanner from `/gh secrets`. If it
+  reports a finding, stop and report it. Otherwise commit the current work:
+  `git commit` when work is already
   staged; otherwise `git add -p` interactively is not available to you, so
   stage deliberately (`git add <paths>` named from the status output) and say
   exactly what you staged before committing. Untracked-only changes: `git add
@@ -164,6 +177,9 @@ the `gh-pr` skill; hand off rather than improvise a lifecycle.
 
 ## Hard rules
 
+- Never print a secret value. The `/gh secrets` scanner reports paths and rule
+  names only.
+- Do not stage or commit when the secret scanner reports a finding.
 - Never `git reset --hard`, `git clean`, `git checkout -- .`, `git push
   --force` (plain), or any history rewrite without an explicit user yes —
   `/gh clean`'s dry run and verbatim quote come before any `git clean -f`.
