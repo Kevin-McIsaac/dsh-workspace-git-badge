@@ -10,6 +10,8 @@ npm. 0.6.0 is the first release recorded here.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-27
+
 ### Added
 
 - **Safe first publish.** After the first commit, a repository with no remote now shows a `publish`
@@ -33,6 +35,8 @@ npm. 0.6.0 is the first release recorded here.
 
 ### Changed
 
+- **Version 1.0.0.** The package API is now stable. The plugin surfaces and the
+  config keys stay compatible with 0.25.0.
 - **No remote no longer suggests a push.** A repository with no remote now uses
   the publish warning and the `/gh publish` action. The ranked next step no
   longer tells the user to run `git push -u origin <branch>` when no remote
