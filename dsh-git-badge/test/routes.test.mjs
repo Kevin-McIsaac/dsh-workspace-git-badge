@@ -17,11 +17,13 @@ const WORKSPACE_ID = "ws-alpha";
 const ATTACHED_SESSION = "sess-attached";
 
 /** Registered-workspace repo plus the captured routes. */
-async function setup(t, { register, sessions = {}, resolveByPath = true } = {}) {
+async function setup(t, { register, sessions = {}, resolveByPath = true, workspaceShape = "path" } = {}) {
 	const repo = await makeRepo(t);
 	await repo.commit("initial");
 	const workspaces = register ?? [
-		{ id: WORKSPACE_ID, path: repo.root, sessionIds: [ATTACHED_SESSION] }
+		workspaceShape === "environment"
+			? { id: WORKSPACE_ID, environmentPath: repo.root, sessionIds: [ATTACHED_SESSION] }
+			: { id: WORKSPACE_ID, path: repo.root, sessionIds: [ATTACHED_SESSION] }
 	];
 	// `sessions` may be a factory so a test can key a live session off the repo
 	// path it only receives after the repo exists
@@ -120,6 +122,22 @@ test("a live session whose cwd is not a registered workspace is refused", async 
 	const res = await get(routes, "?session=sess-stray");
 	assert.equal(res.status, 404);
 	assert.equal(JSON.parse(res.text()).error.code, "session-not-found");
+});
+
+test("REGRESSION: DSH 0.4 workspace entities resolve through their default environment", async (t) => {
+	const { repo, routes } = await setup(t, {
+		workspaceShape: "environment",
+		sessions: (repo) => ({ "sess-new": { header: { cwd: repo.root } } })
+	});
+	const workspace = await get(routes, `?workspace=${WORKSPACE_ID}`);
+	assert.equal(workspace.status, 200);
+	assert.equal(JSON.parse(workspace.text()).workspace, WORKSPACE_ID);
+	const member = await get(routes, `?session=${ATTACHED_SESSION}`);
+	assert.equal(member.status, 200);
+	assert.equal(JSON.parse(member.text()).branch, "main");
+	const live = await get(routes, "?session=sess-new");
+	assert.equal(live.status, 200);
+	assert.equal(JSON.parse(live.text()).git, true);
 });
 
 test("without the optional resolveByPath, a non-member session degrades to 404", async (t) => {

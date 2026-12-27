@@ -10,22 +10,22 @@ Most agent workflow failures happen quietly: branches drift, uncommitted files a
 and approved PRs or failed builds sit unnoticed. This plugin brings repository 
 awareness directly into your workflow:
 
-1. **At-a-glance session status**: branch, file counts and PR/CI state on the input box. When the session is working in a linked [`git worktree`](#Worktrees), the badge follows that tree rather than the main checkout.
+1. **At-a-glance session status**: branch, file counts and PR/CI state on the input box. When the session is working in a linked [`git worktree`](#worktrees), the badge follows that tree rather than the main checkout.
 
-![Dark-mode input chip: the action glyph with the worktree branch feat/worktree-aware-chip and a passing PR#18, above a main checkout showing sync and file counts and a failing check](docs/images/chip.svg)
+![Dark-mode input chip: a blue push arrow, the linked-worktree tree mark, the branch feat/worktree-aware-chip, base counts ↑2 ↓0 main, a file count of 3, and a passing PR#18 token](docs/images/chip.png)
 
-2. **Actionable session overview**: pinpoints the session requiring attention. The session row status icon is extended to show what git actions are needed, e.g., push, publish, merge. The row's hover card lists this icon, the action and the reason (`↑ push — no upstream configured`). The chip leads with the same icon, and a checkout with nothing to do shows an `in sync` disc — green when nothing is outstanding, amber when commits are not yet merged — so a session is never iconless. A repository with no remote shows the publish warning instead. The next step is clickable in the hover card: it sends that `/gh` action to the agent and shows the send state. The chip glyph opens the card from the keyboard.
+2. **Actionable session overview**: pinpoints the session requiring attention. The session row's trailing strip shows what git action is needed, e.g., push, publish, merge. The row's hover card lists this icon, the action and the reason (`↑ push — no upstream configured`). The chip leads with the same icon, and a checkout with nothing to do shows an `in sync` disc — green when nothing is outstanding, amber when commits are not yet merged — so a session is never iconless. A repository with no remote shows the publish warning instead. The next step is clickable in the hover card: it sends that `/gh` action to the agent and shows the send state. The chip glyph opens the card from the keyboard.
 
-![Dark-mode sidebar session rows: a green tick in the trailing strip for a merge-ready pull request, a red cross for failing CI, and an in-sync disc when there is nothing to do](docs/images/session-rows.svg)
+![Dark-mode sidebar session rows: a green in-sync disc, a red cross for failing CI, a green merge glyph for a merge-ready pull request, and a blue push arrow](docs/images/session-rows.png)
 
-3. **Setup and health states**: the badge stays visible when the folder is not a git repository yet, or when `git` cannot run. A setup gear opens a card that names the missing piece: a repository, your name and email, or a missing or logged-out `gh`. Blocking setup (no repository, missing `git`, missing identity) leads the next action; a missing GitHub login stays a hint. A missing remote is a publish warning with its own action after the first commit. The `/gh setup` verb guides each fix and asks before it changes anything. Setup changes appear quickly: a new `.git` folder is noticed at once. When setup creates a new repository, its `git init` approval also writes a `README.md` when no README exists. The new file starts with `# README` and then says "Repo initialised by [dsh-workspace-git-badge](https://github.com/Kevin-McIsaac/dsh-workspace-git-badge)." All badge labels, explanations, and Settings page text are available in English and Chinese.
+3. **Setup and health states**: the badge stays visible when the folder is not a git repository yet, or when `git` cannot run. A setup gear opens a card that names the missing piece: a repository, a missing `git`, your name and email, or a missing or logged-out `gh`. Blocking setup (no repository, missing `git`, missing identity) leads the next action; a missing GitHub login stays a hint. A missing remote is a publish warning with its own action after the first commit. The `/gh setup` verb guides each fix and asks before it changes anything. Setup changes appear quickly: a new `.git` folder is noticed at once. When setup creates a new repository, its `git init` approval also writes a `README.md` when no README exists. The new file starts with `# README` and then says "Repo initialised by [dsh-workspace-git-badge](https://github.com/Kevin-McIsaac/dsh-workspace-git-badge)." All badge labels, explanations, and Settings page text are available in English and Chinese.
 
 4. **Secret warning**: pending changes are scanned for high-confidence tokens, private keys, and sensitive file names. A finding shows a red key glyph, lists the paths and rule names in both hover cards, removes the commit suggestion, and offers `/gh secrets`. The scanner reports paths and rule names only, never the secret value. The badge checks pending changes only. Untracked files can be ignored with `.gitignore`; tracked findings must be removed. There is no allowlist. The `/gh commit` skill refuses while a finding exists. No git hook is installed, so a terminal `git commit` is not blocked.
 
 5. **Safe first publish**: after the first commit, a repository with no remote shows a warning in both hover cards — "this work exists only on this computer" — and a clickable `/gh publish` action. The badge offers the Save/commit step before Publish. An empty repository shows a no-commits warning. If `/gh publish` runs before the first commit, it offers to make that commit after the pending scan and a yes. The flow then scans every commit and the pending changes, reports paths and rule names only, stops on a finding, suggests `.gitignore` entries for untracked findings, asks for private or public visibility (private by default), creates the GitHub repository, and asks again before the first push. The `/gh` menu lists `/gh publish` as a standing option.
 
 The chip and the row update within seconds of any commit, checkout, stage or file
-edit — including inside a linked  [worktree](#Worktrees) for safe isolation of parallel dhs working session.
+edit — including inside a linked [worktree](#worktrees) for safe isolation of parallel DSH sessions.
 
 ## Install
 
@@ -59,10 +59,10 @@ gotchas list. In `dsh-git-badge`, run `npm install --no-package-lock` and then
 watcher, every `gh` degradation path and the rendered surfaces) with no DSH and
 no restart.
 
-# Worktrees
+## Worktrees
 
-A worktree isolates each session to ensure it does not step on another 
-sessions work, e.g., change or delete the branch, modify the same file.
+A worktree isolates each session to ensure it does not step on another
+session's work, e.g., change or delete the branch, modify the same file.
 
 ### The challenge
 A session can enter a worktree that is not its original workspace. Without
@@ -70,14 +70,14 @@ the session's current directory, the badge would keep reporting the main
 checkout: the wrong branch, the wrong counts, the wrong pull request.
 
 ### The solution
-DSH records the session's working directory. The `working_directory` tool and
-the `create_worktree` tool commit the change, and the badge reads that
+DSH records the session's working directory. Host operations change it; in
+current DSH, use `enter_worktree` and `exit_worktree`. The badge reads that
 projection on every request. When the projection changes, the plugin pushes a
-refresh over SSE, so the badge follows within about one second. Enter the
-worktree with the tool (or `cd`) and the badge follows it. A compact full-colour
+refresh over SSE, so the badge follows within about one second. Enter or leave
+the worktree with those tools and the badge follows it. A compact full-colour
 tree between the branch name and the sync suffix marks a linked worktree. No
-plugin registration and no file on disk are involved. A workspace-targeted row still reports the checkout the
-registry owns.
+plugin registration and no file on disk are involved. A workspace-targeted
+request still reports the checkout the registry owns.
 
 ## Requirements
 

@@ -1903,20 +1903,39 @@ function retireCheckout(retired) {
 	unwatchWorkspace(retired.checkoutPath);
 }
 
-/** The registry entities whose public surface carries a string `path`. */
+/**
+ * The directory a workspace entity points at. Older DSH releases carry `path`
+ * on the entity; DSH 0.4 moved it to the entity's default environment. Keep
+ * both shapes so the badge does not disappear on either release.
+ */
+function entityPath(ctx, entity) {
+	if (typeof entity?.path === "string") return entity.path;
+	const environmentId = entity?.defaultEnvironmentId;
+	if (typeof environmentId !== "string" || environmentId === "") return void 0;
+	const environments = ctx.workspaceRegistry?.environments;
+	if (environments === void 0 || typeof environments.mainDirectory !== "function") return void 0;
+	try {
+		const path = environments.mainDirectory(environmentId);
+		return typeof path === "string" && path !== "" ? path : void 0;
+	} catch {
+		return void 0;
+	}
+}
+
+/** Registry entities paired with their resolved directory. */
 function listEntities(ctx) {
-	return ctx.workspaceRegistry.list().filter((entity) => typeof entity?.path === "string");
+	return ctx.workspaceRegistry.list().map((entity) => ({ entity, path: entityPath(ctx, entity) })).filter((entry) => typeof entry.path === "string");
 }
 
 /** Reconcile the watcher set with the current workspace registry. */
 function syncWatchers(ctx) {
 	const wanted = new Set();
 	const registryPaths = new Set();
-	for (const entity of listEntities(ctx)) {
+	for (const { entity, path } of listEntities(ctx)) {
 		// `path` and `id` are the entity's public surface; its `record` is private
-		wanted.add(entity.path);
-		registryPaths.add(entity.path);
-		watchWorkspace(entity.path, entity.path, entity.id === void 0 ? void 0 : String(entity.id));
+		wanted.add(path);
+		registryPaths.add(path);
+		watchWorkspace(path, path, entity.id === void 0 ? void 0 : String(entity.id));
 	}
 	// A checkout that became a registered workspace is now registry-owned; a
 	// retiring follow must not tear its watcher down.
@@ -1964,15 +1983,15 @@ async function resolveWorkspace(ctx, params) {
 	}
 	const entities = listEntities(ctx);
 	if (workspaceId !== "") {
-		const entity = entities.find((candidate) => String(candidate.id) === workspaceId);
-		if (entity === void 0) {
+		const found = entities.find((entry) => String(entry.entity.id) === workspaceId);
+		if (found === void 0) {
 			return { status: 404, error: { code: "workspace-not-found", message: "no workspace with that id" } };
 		}
-		return { id: String(entity.id), path: entity.path };
+		return { id: String(found.entity.id), path: found.path };
 	}
-	for (const entity of entities) {
+	for (const { entity, path } of entities) {
 		if (Array.isArray(entity.sessionIds) && entity.sessionIds.includes(sessionId)) {
-			return { id: String(entity.id), path: entity.path };
+			return { id: String(entity.id), path };
 		}
 	}
 	// A brand-new session whose workspace attach has not landed yet. Trust the
@@ -1982,7 +2001,8 @@ async function resolveWorkspace(ctx, params) {
 	const resolveByPath = ctx.workspaceRegistry.resolveByPath;
 	if (typeof cwd === "string" && cwd !== "" && typeof resolveByPath === "function") {
 		const entity = await resolveByPath.call(ctx.workspaceRegistry, cwd).catch(() => void 0);
-		if (entity !== void 0 && typeof entity?.path === "string") return { id: String(entity.id), path: entity.path };
+		const path = entity === void 0 ? void 0 : entityPath(ctx, entity);
+		if (path !== void 0) return { id: String(entity.id), path };
 	}
 	return { status: 404, error: { code: "session-not-found", message: "no registered workspace owns that session" } };
 }

@@ -55,11 +55,14 @@ function emitter() {
  * and every disposer returned by effect(), so a test can drive routes directly
  * and simulate a plugin unload with disposeAll().
  *
- * `workspaces` entries may be a bare path or `{ id, path, sessionIds }`. The
- * entities mirror the REAL registry surface — `WorkspaceEntity` exposes public
- * `id`, `path` and `sessionIds`, and its `record` is private — so a test cannot
- * accidentally pass by reading a field the plugin must not touch. Ids default to
- * `ws-<index>`. `sessions` maps a session id to a live-session stand-in
+ * `workspaces` entries may be a bare path or `{ id, path, sessionIds }`. An
+ * entry with `environmentPath` instead of `path` models DSH 0.4, where the
+ * directory lives in the workspace's default environment. The entities mirror
+ * the REAL registry surface — `WorkspaceEntity` exposes public `id`, `path`
+ * (older releases) or `defaultEnvironmentId` (0.4), and `sessionIds`; its
+ * `record` is private — so a test cannot accidentally pass by reading a field
+ * the plugin must not touch. Ids default to `ws-<index>`. `sessions` maps a
+ * session id to a live-session stand-in
  * (`{ header: { cwd } }`) for the pre-attach fallback. `sessionCwd` supplies the
  * working-directory projection: a string, or a function of the session id.
  * `sessionProjections` (default true) supplies the change feed; pass false to
@@ -70,14 +73,16 @@ export function fakeCtx({ workspaces = [], sessions = {}, resolveByPath = true, 
 	const disposers = [];
 	const registeredSkills = [];
 	const projectionListeners = new Set();
+	const environmentPaths = new Map();
 	const entities = workspaces.map((entry, index) => {
 		if (typeof entry === "string") return { id: `ws-${index}`, path: entry, sessionIds: [] };
-		return {
-			id: entry.id ?? `ws-${index}`,
-			path: entry.path,
-			sessionIds: entry.sessionIds ?? []
-		};
+		const id = entry.id ?? `ws-${index}`;
+		if (entry.path !== undefined) return { id, path: entry.path, sessionIds: entry.sessionIds ?? [] };
+		const defaultEnvironmentId = `env-${index}`;
+		environmentPaths.set(defaultEnvironmentId, entry.environmentPath);
+		return { id, defaultEnvironmentId, sessionIds: entry.sessionIds ?? [] };
 	});
+	const entityPath = (entity) => entity.path ?? environmentPaths.get(entity.defaultEnvironmentId);
 	const ctx = {
 		connection: {
 			fetch: {
@@ -91,10 +96,16 @@ export function fakeCtx({ workspaces = [], sessions = {}, resolveByPath = true, 
 		},
 		workspaceRegistry: {
 			list: () => entities,
+			environments: {
+				mainDirectory(environmentId) {
+					if (!environmentPaths.has(environmentId)) throw new Error(`unknown environment ${environmentId}`);
+					return environmentPaths.get(environmentId);
+				}
+			},
 			// the real signature is async, rejects for a missing path, and resolves
 			// undefined for a directory no workspace owns
 			...(resolveByPath
-				? { resolveByPath: async (candidate) => entities.find((entity) => entity.path === candidate) }
+				? { resolveByPath: async (candidate) => entities.find((entity) => entityPath(entity) === candidate) }
 				: {})
 		},
 		sessions: { get: (id) => sessions[id] },
