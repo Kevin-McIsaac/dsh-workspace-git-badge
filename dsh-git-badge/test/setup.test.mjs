@@ -30,7 +30,7 @@ test("a non-repository without a setup issue still shows nothing", () => {
 });
 
 test("a non-repository setup chip names set up git, and its card explains the issue", () => {
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	const chip = client.chip(NOT_REPO, NOT_REPO);
 	assert.ok(text(chip).includes("set up git"), `chip text: ${text(chip)}`);
 	const tooltip = elements(expand(client.rawChip(NOT_REPO, NOT_REPO))).find((el) => el.type === "Tooltip");
@@ -51,7 +51,7 @@ test("a repository keeps its branch and adds a setup row for a non-blocking hint
 		rowTokenWhy: "clean and matching the remote",
 		setup: { issues: [{ code: "gh-missing", blocking: false }] }
 	};
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	const tooltip = elements(expand(client.rawChip(info, info))).find((el) => el.type === "Tooltip");
 	const body = expand(tooltip.props.label());
 	assert.ok(text(body).includes("in sync"));
@@ -64,7 +64,7 @@ test("a repository keeps its branch and adds a setup row for a non-blocking hint
 });
 
 test("the new setup strings follow the client locale", () => {
-	const client = createClient({ tooltip: true, hover: true, locale: "zh" });
+	const client = createClient({ hover: true, locale: "zh" });
 	const cell = client.rowToken(NOT_REPO);
 	assert.equal(cell.props["aria-label"], "Git 操作：配置");
 	const chip = client.chip(NOT_REPO, NOT_REPO);

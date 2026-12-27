@@ -41,7 +41,7 @@ function findButton(card, label) {
 }
 
 test("the chip's next step is a button that sends the /gh invocation", async () => {
-	const client = createClient({ tooltip: true, hover: true, sessions: true });
+	const client = createClient({ hover: true, sessions: true });
 	const card = chipCards(client, INFO, { useSessions: sessionsWithRunning(false) })
 		.find((body) => text(body).includes("Send") || text(body).includes("next step"));
 	const button = findButton(card, "Send /gh push to the agent");
@@ -54,7 +54,7 @@ test("the chip's next step is a button that sends the /gh invocation", async () 
 });
 
 test("the chip card uses a content-sized preview HoverCard when a sender exists", () => {
-	const client = createClient({ tooltip: true, hover: true, sessions: true });
+	const client = createClient({ hover: true, sessions: true });
 	const raw = client.rawChip(INFO, INFO, { useSessions: sessionsWithRunning(false) });
 	const nodes = elements(expand(raw));
 	const hover = nodes.find((el) => el.type === "HoverCard");
@@ -97,7 +97,7 @@ test("the session-row card offers the same action, including /gh setup", async (
 });
 
 test("without the sessions service the card keeps the plain next-step text", () => {
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	const cards = chipCards(client, INFO, { useSessions: sessionsWithRunning(false) });
 	const card = cards.find((body) => text(body).includes("\u25B8 /gh push"));
 	assert.ok(card, "the text is still there");
@@ -115,7 +115,7 @@ test("the send status maps sending, running, done and failed", () => {
 });
 
 test("the action button is localized", async () => {
-	const client = createClient({ tooltip: true, hover: true, locale: "zh", sessions: true });
+	const client = createClient({ hover: true, locale: "zh", sessions: true });
 	const card = chipCards(client, INFO, { useSessions: sessionsWithRunning(false) })
 		.find((body) => text(body).includes("领先 origin/feat/x 2 个提交"));
 	const button = findButton(card, "发送 /gh push 给助手");

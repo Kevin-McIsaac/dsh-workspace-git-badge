@@ -14,7 +14,7 @@ awareness directly into your workflow:
 
 ![Dark-mode input chip: the action glyph with the worktree branch feat/worktree-aware-chip and a passing PR#18, above a main checkout showing sync and file counts and a failing check](docs/images/chip.svg)
 
-2. **Actionable session overview**: pinpoints the session requiring attention. The session row status icon is extended to show what git actions are needed, e.g., push, merge. The row's hover card lists this icon, the action and the reason (`↑ push — no upstream configured`). The chip leads with the same icon, and a checkout with nothing to do shows an `in sync` disc — green when nothing is outstanding, amber when commits are not yet merged — so a session is never iconless. The next step is clickable in the hover card: it sends that `/gh` action to the agent and shows the send state.
+2. **Actionable session overview**: pinpoints the session requiring attention. The session row status icon is extended to show what git actions are needed, e.g., push, merge. The row's hover card lists this icon, the action and the reason (`↑ push — no upstream configured`). The chip leads with the same icon, and a checkout with nothing to do shows an `in sync` disc — green when nothing is outstanding, amber when commits are not yet merged — so a session is never iconless. The next step is clickable in the hover card: it sends that `/gh` action to the agent and shows the send state. The chip glyph opens the card from the keyboard.
 
 ![Dark-mode sidebar session rows: a green tick in the trailing strip for a merge-ready pull request, a red cross for failing CI, and an in-sync disc when there is nothing to do](docs/images/session-rows.svg)
 
@@ -45,7 +45,8 @@ The status icon renders using the upstream
 before the pin marker. It stays mounted in every non-blank row state, so a
 status dot never hides it, and the strip hides while the row is hovered. The
 hover-card provenance line rides upstream's own `sidebar.session.row.hover` seat
-as well.
+as well. The chip's branch hover card and count tooltip are plugin-owned
+controls. The plugin loads no Harness client package as a module for them.
 
 
 ## Testing

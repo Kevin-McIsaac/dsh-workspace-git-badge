@@ -16,9 +16,11 @@
  *    for (file detail, recent commits, stash, PR state, and the conversation's own
  *    checkout when the badge followed a worktree).
  *
- * The chip's hover card needs nothing but the upstream slot: the Tooltip
- * primitive is seeded by the shell itself. Its extra fields are fetched only once
- * a pointer rests on the chip, so the everyday badge pays for none of them.
+ * The chip's hover card and count tooltip are plugin-owned controls. They copy
+ * the host's markup, CSS, and behavior under this plugin's prefix instead of
+ * loading a Harness client package as a module. The card's extra fields are
+ * fetched only once a pointer rests on the chip, so the everyday badge pays for
+ * none of them.
  */
 window.__ModuleLoader__.load({
 	id: "dsh-git-badge",
@@ -28,25 +30,513 @@ window.__ModuleLoader__.load({
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 		let react_jsx_runtime = require("react/jsx-runtime");
 		let react = require("react");
+		let react_dom = require("react-dom");
+
+		const createPortal = react_dom !== null && react_dom !== void 0 && typeof react_dom.createPortal === "function"
+			? react_dom.createPortal
+			: (node) => node;
+		const HOVER_GRACE_MS = 200;
+		const HOVER_FADE_MS = 100;
+		const HOVER_GAP = 8;
+		const HOVER_MAX_HEIGHT = 420;
+		const HOVER_PREVIEW_INSET = 24;
+		const FOCUSABLE_SELECTOR = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+		const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+		const HOVER_CSS = `
+.dsh-git-badge-tooltip {
+  display: inline-flex;
+  align-items: safe center;
+  gap: 8px;
+  position: fixed;
+  z-index: 100;
+  width: max-content;
+  box-sizing: border-box;
+  max-width: min(50vw, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--dsw-alias-tooltip-bg);
+  color: var(--dsw-alias-tooltip-label);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  animation: dsh-git-badge-tooltip-in 150ms ease;
+}
+.dsh-git-badge-tooltip[data-portal] { z-index: 1100; }
+.dsh-git-badge-tooltip > * { min-width: 0; }
+@keyframes dsh-git-badge-tooltip-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dsh-git-badge-tooltip { animation: none; } }
+.dsh-git-badge-hovercard {
+  position: fixed;
+  z-index: 100;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  opacity: 1;
+  transition: opacity 100ms linear;
+}
+.dsh-git-badge-hovercard[data-closing] { opacity: 0; pointer-events: none; }
+@starting-style { .dsh-git-badge-hovercard { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dsh-git-badge-hovercard { transition: none; } }
+.dsh-git-badge-glyph-button {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  cursor: pointer;
+}
+.dsh-git-badge-glyph-button:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+`;
+
+		/** Host controls ignore touch and mouse pseudo-hover on no-hover devices. */
+		const pointerCanHover = (event) => {
+			if (event === void 0) return true;
+			if (event.pointerType === "touch") return false;
+			if (event.pointerType === "mouse" && typeof window.matchMedia === "function" && !window.matchMedia("(any-hover: hover)").matches) return false;
+			return true;
+		};
+
+		/** Only keyboard focus pins the card open; a mouse click does not. */
+		const isKeyboardFocus = (event) => {
+			const target = event === void 0 ? void 0 : event.target;
+			if (target === void 0 || target === null || typeof target.matches !== "function") return true;
+			try {
+				return target.matches(":focus-visible");
+			} catch {
+				return true;
+			}
+		};
+
+		/** Install the plugin-owned hover stylesheet once per apply. */
+		function installHoverStyles() {
+			if (typeof document === "undefined") return () => {};
+			const style = document.createElement("style");
+			style.dataset.dshGitBadge = "hover";
+			style.textContent = HOVER_CSS;
+			document.head.appendChild(style);
+			return () => style.remove();
+		}
+
+		/** Focusable descendants that are visible and not hidden from assistive tech. */
+		function focusableIn(root) {
+			if (root === null || root === void 0) return [];
+			return Array.from(root.querySelectorAll(FOCUSABLE_SELECTOR)).filter((element) =>
+				element.getClientRects().length > 0 &&
+				element.closest('[aria-hidden="true"], [inert], [hidden]') === null
+			);
+		}
+
+		/** The next tab stop after an element, excluding one subtree. */
+		function nextFocusableAfter(element, exclude) {
+			if (typeof document === "undefined") return void 0;
+			const all = Array.from(document.querySelectorAll(FOCUSABLE_SELECTOR)).filter((candidate) =>
+				candidate.getClientRects().length > 0 &&
+				candidate.closest('[aria-hidden="true"], [inert], [hidden]') === null &&
+				(exclude === void 0 || exclude === null || !exclude.contains(candidate))
+			);
+			const index = all.indexOf(element);
+			return index === -1 ? void 0 : all[index + 1];
+		}
 
 		/**
-		 * Shell-seeded UI primitives. `Tooltip` is handed to EVERY client bundle
-		 * by the web shell itself — it needs no `dsh.client.inject` entry and no
-		 * npm dependency (dsh-client-ui-open-in-app requires it the same way).
-		 *
-		 * Guarded, because the seed table belongs to the shell and not to this
-		 * plugin: on a shell that does not provide it the chip must still render,
-		 * just without the hover card. A missing card is a smaller failure than a
-		 * missing badge.
+		 * Plugin-owned tooltip. The host Tooltip primitive is not a public
+		 * extension point, so this copies the bits this plugin needs: an
+		 * uncontrolled hover/focus bubble, portaled to the body, positioned above
+		 * the anchor and clamped to the viewport. Pointer events stay off the
+		 * bubble, so the count names stay readable without blocking the chip.
 		 */
-		let primitives = null;
-		try {
-			primitives = require("@deepseek-ai/dsh-client-ui-primitives");
-		} catch {
-			primitives = null;
+		function Tooltip({ label, side = "top", portal = true, maxWidth, delayMs = 0, children }) {
+			const [open, setOpen] = react.useState(false);
+			const [box, setBox] = react.useState(null);
+			const wrapperRef = react.useRef(null);
+			const bubbleRef = react.useRef(null);
+			const timerRef = react.useRef(null);
+			const triggersRef = react.useRef({ hover: false, focus: false });
+			const clearTimer = () => {
+				if (timerRef.current === null) return;
+				clearTimeout(timerRef.current);
+				timerRef.current = null;
+			};
+			react.useEffect(() => () => clearTimer(), []);
+			const onPointerEnter = (event) => {
+				if (!pointerCanHover(event)) return;
+				triggersRef.current.hover = true;
+				clearTimer();
+				if (delayMs > 0) {
+					timerRef.current = setTimeout(() => {
+						timerRef.current = null;
+						setOpen(true);
+					}, delayMs);
+				} else {
+					setOpen(true);
+				}
+			};
+			const onPointerLeave = () => {
+				triggersRef.current.hover = false;
+				clearTimer();
+				if (!triggersRef.current.focus) setOpen(false);
+			};
+			const onFocus = () => {
+				triggersRef.current.focus = true;
+				clearTimer();
+				setOpen(true);
+			};
+			const onBlur = () => {
+				triggersRef.current.focus = false;
+				clearTimer();
+				if (!triggersRef.current.hover) setOpen(false);
+			};
+			react.useLayoutEffect(() => {
+				if (!open) {
+					setBox(null);
+					return;
+				}
+				const wrapper = wrapperRef.current;
+				const bubble = bubbleRef.current;
+				if (wrapper === null || bubble === null) return;
+				const place = () => {
+					const anchor = wrapper.getBoundingClientRect();
+					const rect = bubble.getBoundingClientRect();
+					let placement = side === "bottom" ? "bottom" : "top";
+					let top = placement === "top" ? anchor.top - HOVER_GAP - rect.height : anchor.bottom + HOVER_GAP;
+					if (placement === "top" && top < 12) {
+						placement = "bottom";
+						top = anchor.bottom + HOVER_GAP;
+					} else if (placement === "bottom" && top + rect.height > window.innerHeight - 12) {
+						placement = "top";
+						top = anchor.top - HOVER_GAP - rect.height;
+					}
+					const left = clamp(anchor.left + anchor.width / 2 - rect.width / 2, 12, Math.max(12, window.innerWidth - rect.width - 12));
+					top = clamp(top, 12, Math.max(12, window.innerHeight - rect.height - 12));
+					setBox((previous) => previous !== null && previous.left === left && previous.top === top && previous.side === placement
+						? previous
+						: { left, top, side: placement });
+				};
+				place();
+				const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+				if (observer !== null) observer.observe(bubble);
+				window.addEventListener("resize", place);
+				window.addEventListener("scroll", place, true);
+				return () => {
+					if (observer !== null) observer.disconnect();
+					window.removeEventListener("resize", place);
+					window.removeEventListener("scroll", place, true);
+				};
+			}, [open, side, maxWidth]);
+			const content = open ? react_jsx_runtime.jsx("span", {
+				ref: bubbleRef,
+				role: "tooltip",
+				className: "dsh-git-badge-tooltip",
+				"data-portal": portal ? "" : void 0,
+				"data-side": box === null ? side : box.side,
+				style: {
+					left: box === null ? 0 : box.left,
+					top: box === null ? 0 : box.top,
+					visibility: box === null ? "hidden" : "visible",
+					maxWidth: maxWidth === void 0 ? void 0 : "min(" + maxWidth + "px, calc(100vw - 24px))"
+				},
+				children: typeof label === "function" ? label() : label
+			}) : null;
+			const bubble = content !== null && portal && typeof document !== "undefined"
+				? createPortal(content, document.body)
+				: content;
+			return react_jsx_runtime.jsxs(react_jsx_runtime.Fragment, { children: [
+				react_jsx_runtime.jsx("span", {
+					ref: wrapperRef,
+					style: { display: "inline-flex", alignItems: "center", minWidth: 0 },
+					onPointerEnter,
+					onPointerLeave,
+					onFocus,
+					onBlur,
+					children
+				}),
+				bubble
+			] });
 		}
-		const Tooltip = primitives === null ? void 0 : primitives.Tooltip;
-		const HoverCard = primitives === null ? void 0 : primitives.HoverCard;
+
+		/**
+		 * Plugin-owned hover card. The preview keeps the host card surface and the
+		 * composer-safe portal, lets the pointer rest on the content, sizes to the
+		 * hidden width anchor, and tracks resize and scroll. Focus and Escape make
+		 * the card's action button reachable by keyboard.
+		 */
+		function HoverCard({ anchor, content, openDelayMs = 600, variant = "preview", widthAnchorRef, portal = true }) {
+			const [phase, setPhase] = react.useState("closed");
+			const [box, setBox] = react.useState(null);
+			const wrapperRef = react.useRef(null);
+			const cardRef = react.useRef(null);
+			const openTimerRef = react.useRef(null);
+			const closeTimerRef = react.useRef(null);
+			const hoveredRef = react.useRef(false);
+			const focusedRef = react.useRef(false);
+			const lastTriggerRef = react.useRef(null);
+			const suppressFocusOpenRef = react.useRef(false);
+			const open = phase !== "closed";
+			const closing = phase === "closing";
+			const clearOpenTimer = () => {
+				if (openTimerRef.current === null) return;
+				clearTimeout(openTimerRef.current);
+				openTimerRef.current = null;
+			};
+			const clearCloseTimer = () => {
+				if (closeTimerRef.current === null) return;
+				clearTimeout(closeTimerRef.current);
+				closeTimerRef.current = null;
+			};
+			const openNow = () => {
+				clearOpenTimer();
+				clearCloseTimer();
+				setPhase((current) => current === "open" ? current : "open");
+			};
+			const close = () => {
+				clearOpenTimer();
+				clearCloseTimer();
+				setPhase((current) => current === "closed" ? current : "closing");
+			};
+			const dismiss = () => {
+				clearOpenTimer();
+				clearCloseTimer();
+				setPhase("closed");
+			};
+			const restoreFocus = () => {
+				if (typeof document === "undefined") return;
+				const trigger = lastTriggerRef.current;
+				if (trigger !== null && trigger !== void 0 && document.contains(trigger) && typeof trigger.focus === "function") {
+					trigger.focus();
+					return;
+				}
+				const focusables = focusableIn(wrapperRef.current);
+				if (focusables.length > 0) focusables[0].focus();
+			};
+			react.useEffect(() => () => {
+				clearOpenTimer();
+				clearCloseTimer();
+			}, []);
+			react.useEffect(() => {
+				if (phase !== "closing") return;
+				const timer = setTimeout(() => setPhase("closed"), HOVER_FADE_MS);
+				return () => clearTimeout(timer);
+			}, [phase]);
+			react.useEffect(() => {
+				if (!open || typeof document === "undefined") return;
+				const onKeyDown = (event) => {
+					if (event.key !== "Escape") return;
+					const active = document.activeElement;
+					const inside = (wrapperRef.current !== null && wrapperRef.current.contains(active)) ||
+						(cardRef.current !== null && cardRef.current.contains(active));
+					dismiss();
+					if (inside) {
+						suppressFocusOpenRef.current = true;
+						restoreFocus();
+						setTimeout(() => { suppressFocusOpenRef.current = false; }, 0);
+					}
+				};
+				document.addEventListener("keydown", onKeyDown);
+				return () => document.removeEventListener("keydown", onKeyDown);
+			}, [phase]);
+			const onPointerEnter = (event) => {
+				if (!pointerCanHover(event)) return;
+				hoveredRef.current = true;
+				clearCloseTimer();
+				if (phase !== "closed") {
+					if (phase !== "open") setPhase("open");
+					return;
+				}
+				clearOpenTimer();
+				if (openDelayMs > 0) {
+					openTimerRef.current = setTimeout(() => {
+						openTimerRef.current = null;
+						setPhase("open");
+					}, openDelayMs);
+				} else {
+					setPhase("open");
+				}
+			};
+			const onPointerLeave = () => {
+				hoveredRef.current = false;
+				clearOpenTimer();
+				clearCloseTimer();
+				if (!open || focusedRef.current) return;
+				closeTimerRef.current = setTimeout(() => {
+					closeTimerRef.current = null;
+					if (!hoveredRef.current && !focusedRef.current) close();
+				}, HOVER_GRACE_MS);
+			};
+			const focusIn = (event) => {
+				const target = event === void 0 ? void 0 : event.target;
+				if (target !== void 0 && wrapperRef.current !== null && wrapperRef.current.contains(target)) lastTriggerRef.current = target;
+				const keyboard = isKeyboardFocus(event);
+				focusedRef.current = keyboard;
+				clearOpenTimer();
+				clearCloseTimer();
+				if (suppressFocusOpenRef.current) {
+					suppressFocusOpenRef.current = false;
+					return;
+				}
+				if (!keyboard) {
+					if (!hoveredRef.current) close();
+					return;
+				}
+				setPhase((current) => current === "open" ? current : "open");
+			};
+			const focusOut = (event) => {
+				const next = event === void 0 ? void 0 : event.relatedTarget;
+				if (next !== void 0 && next !== null && ((wrapperRef.current !== null && wrapperRef.current.contains(next)) || (cardRef.current !== null && cardRef.current.contains(next)))) return;
+				focusedRef.current = false;
+				if (!hoveredRef.current) close();
+			};
+			const onClick = (event) => {
+				const target = event === void 0 ? void 0 : event.target;
+				if (target !== void 0 && target !== null && typeof target.closest === "function" && target.closest("a[href]") !== null) return;
+				openNow();
+			};
+			const onWrapperKeyDown = (event) => {
+				if (event.key !== "Tab" || event.shiftKey || !open) return;
+				const focusables = focusableIn(wrapperRef.current);
+				if (focusables.length === 0 || focusables[focusables.length - 1] !== document.activeElement) return;
+				const cardFocusables = focusableIn(cardRef.current);
+				if (cardFocusables.length === 0) return;
+				event.preventDefault();
+				cardFocusables[0].focus();
+			};
+			const onCardKeyDown = (event) => {
+				if (event.key !== "Tab") return;
+				const cardFocusables = focusableIn(cardRef.current);
+				if (cardFocusables.length === 0) return;
+				const active = document.activeElement;
+				if (!event.shiftKey && cardFocusables[cardFocusables.length - 1] === active) {
+					const anchorFocusables = focusableIn(wrapperRef.current);
+					const lastAnchor = anchorFocusables[anchorFocusables.length - 1];
+					const next = lastAnchor === void 0 ? void 0 : nextFocusableAfter(lastAnchor, cardRef.current);
+					if (next !== void 0) {
+						event.preventDefault();
+						dismiss();
+						next.focus();
+					}
+					return;
+				}
+				if (event.shiftKey && cardFocusables[0] === active) {
+					const anchorFocusables = focusableIn(wrapperRef.current);
+					const lastAnchor = anchorFocusables[anchorFocusables.length - 1];
+					if (lastAnchor !== void 0) {
+						event.preventDefault();
+						lastAnchor.focus();
+					}
+				}
+			};
+			react.useLayoutEffect(() => {
+				if (phase === "closed") {
+					setBox(null);
+					return;
+				}
+				const wrapper = wrapperRef.current;
+				const card = cardRef.current;
+				if (wrapper === null || card === null) return;
+				const place = () => {
+					if (wrapper.closest("[inert], [hidden]") !== null) {
+						dismiss();
+						return;
+					}
+					const anchorRect = wrapper.getBoundingClientRect();
+					const bounds = widthAnchorRef !== void 0 && widthAnchorRef !== null && widthAnchorRef.current !== null
+						? widthAnchorRef.current.getBoundingClientRect()
+						: anchorRect;
+					const width = Math.max(0, Math.min(bounds.width - HOVER_PREVIEW_INSET * 2, window.innerWidth - 16));
+					const height = card.offsetHeight;
+					const topMargin = 8;
+					const belowTop = Math.max(topMargin, anchorRect.bottom + HOVER_GAP);
+					const above = Math.max(0, anchorRect.top - HOVER_GAP - topMargin);
+					const below = Math.max(0, window.innerHeight - belowTop - 8);
+					const onTop = above >= Math.min(HOVER_MAX_HEIGHT, below);
+					const maxHeight = Math.min(HOVER_MAX_HEIGHT, onTop ? above : below);
+					const top = onTop
+						? Math.max(topMargin, anchorRect.top - Math.min(height, maxHeight) - HOVER_GAP)
+						: belowTop;
+					const left = Math.max(8, Math.min(bounds.left + HOVER_PREVIEW_INSET, window.innerWidth - width - 8));
+					setBox((previous) => previous !== null && previous.left === left && previous.top === top && previous.width === width && previous.maxHeight === maxHeight
+						? previous
+						: { left, top, width, maxHeight });
+				};
+				place();
+				const visibilityObserver = typeof MutationObserver === "undefined" ? null : new MutationObserver(place);
+				if (visibilityObserver !== null) {
+					for (let ancestor = wrapper.parentElement; ancestor !== null; ancestor = ancestor.parentElement) {
+						visibilityObserver.observe(ancestor, { attributes: true, attributeFilter: ["inert", "hidden"] });
+					}
+				}
+				const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+				if (resizeObserver !== null) {
+					for (const element of [card, wrapper, widthAnchorRef === void 0 || widthAnchorRef === null ? null : widthAnchorRef.current]) {
+						if (element !== null && element !== void 0) resizeObserver.observe(element);
+					}
+				}
+				window.addEventListener("resize", place);
+				window.addEventListener("scroll", place, true);
+				return () => {
+					if (visibilityObserver !== null) visibilityObserver.disconnect();
+					if (resizeObserver !== null) resizeObserver.disconnect();
+					window.removeEventListener("resize", place);
+					window.removeEventListener("scroll", place, true);
+				};
+			}, [phase, widthAnchorRef, box === null]);
+			const card = open ? react_jsx_runtime.jsx("div", {
+				ref: cardRef,
+				className: "dsh-git-badge-hovercard",
+				"data-closing": closing ? "" : void 0,
+				"data-variant": variant,
+				style: {
+					left: box === null ? 0 : box.left,
+					top: box === null ? 0 : box.top,
+					width: box === null ? "min(360px, calc(100vw - 32px))" : box.width,
+					maxHeight: box === null ? void 0 : box.maxHeight,
+					visibility: box === null ? "hidden" : "visible"
+				},
+				onPointerEnter,
+				onPointerLeave,
+				onFocus: focusIn,
+				onBlur: focusOut,
+				onKeyDown: onCardKeyDown,
+				children: content
+			}) : null;
+			const portalCard = card !== null && portal && typeof document !== "undefined"
+				? createPortal(card, document.body)
+				: card;
+			return react_jsx_runtime.jsxs(react_jsx_runtime.Fragment, { children: [
+				react_jsx_runtime.jsx("span", {
+					ref: wrapperRef,
+					style: { display: "inline-flex", alignItems: "center", position: "relative", flex: "none", maxWidth: "100%" },
+					onPointerEnter,
+					onPointerLeave,
+					onFocus: focusIn,
+					onBlur: focusOut,
+					onClick,
+					onKeyDown: onWrapperKeyDown,
+					children: anchor
+				}),
+				portalCard
+			] });
+		}
 
 		/**
 		 * Setup/health strings. They start the badge's locale table. The dictionary
@@ -107,8 +597,9 @@ window.__ModuleLoader__.load({
 				"token.review": "review",
 				"token.fixCI": "fix CI",
 				"token.inSync": "in sync",
-				"token.secret": "secret",
-				"action.aria": "git action: {action}",
+											"token.secret": "secret",
+											"action.aria": "git action: {action}",
+											"hover.trigger": "Show Git details for {action}",
 				"label.nextStep": "next step",
 				"label.changes": "changes",
 				"label.operation": "operation",
@@ -258,8 +749,9 @@ window.__ModuleLoader__.load({
 				"token.review": "审查",
 				"token.fixCI": "修复 CI",
 				"token.inSync": "已同步",
-				"token.secret": "敏感信息",
-				"action.aria": "Git 操作：{action}",
+											"token.secret": "敏感信息",
+											"action.aria": "Git 操作：{action}",
+											"hover.trigger": "显示 Git 详情：{action}",
 				"label.nextStep": "下一步",
 				"label.changes": "改动",
 				"label.operation": "操作",
@@ -1139,7 +1631,7 @@ window.__ModuleLoader__.load({
 
 		/**
 		 * Report the idle gate ONCE, the way the boot diagnostics report the
-		 * Tooltip primitive. Whether the shell actually handed a slot the
+		 * hover controls. Whether the shell actually handed a slot the
 		 * sessions store is invisible from anywhere else, and a gate that silently
 		 * never fires is indistinguishable from a gate that never needed to.
 		 */
@@ -1767,10 +2259,8 @@ window.__ModuleLoader__.load({
 
 		//#region composer chip (upstream additive surface: conversation.input.left)
 		/**
-		 * The ONE copy of the hover-card degrade rule: wrap a node in the shell's
-		 * Tooltip when the primitive exists, and render the node bare otherwise — a
-		 * missing card is a smaller failure than a missing badge. `label` is the
-		 * thunk the Tooltip calls only when it opens, so the card's element tree
+		 * The ONE copy of the hover-card wrapper: `label` is the thunk the
+		 * plugin-owned Tooltip calls only when it opens, so the card's element tree
 		 * stays out of closed tooltips.
 		 *
 		 * `portal: true` is REQUIRED, not cosmetic. The bubble is
@@ -1784,13 +2274,11 @@ window.__ModuleLoader__.load({
 		 * same reason.
 		 *
 		 * ALWAYS mount the wrapper — never conditionally, once its data arrives.
-		 * The primitive is uncontrolled (it has no `open` prop) and opens on the
-		 * CHILD's mouseenter, so a wrapper mounted after the pointer is already
-		 * inside can never open for that visit: the pointer has to leave and
-		 * return. Gate the LABEL's content instead.
+		 * The Tooltip is uncontrolled and opens on the CHILD's mouseenter, so a
+		 * wrapper mounted after the pointer is already inside can never open for that
+		 * visit. Gate the LABEL's content instead.
 		 */
 		function withTooltip(node, label, maxWidth) {
-			if (Tooltip === void 0) return node;
 			return react_jsx_runtime.jsx(Tooltip, { side: "top", portal: true, maxWidth, label, children: node });
 		}
 
@@ -1815,18 +2303,17 @@ window.__ModuleLoader__.load({
 
 		/** The hidden measurement card, only while the interactive card can open. */
 		function measureChipCard(info, detail, sessionId, useSessions, hovered) {
-			if (hovered !== true || HoverCard === void 0 || typeof sendGhAction !== "function") return null;
+			if (hovered !== true || typeof sendGhAction !== "function") return null;
 			return react_jsx_runtime.jsx(ChipCard, { info, detail, sessionId, useSessions, measure: true });
 		}
 
 		/**
-		 * The chip's leading card. When the shell also seeds HoverCard and the
-		 * sessions service gives the card an action, use the interactive preview
-		 * card so the pointer may rest on it and the text has room. Otherwise keep
-		 * the read-only Tooltip fallback.
+		 * The chip's leading card. When the sessions service gives the card an
+		 * action, use the interactive preview card so the pointer may rest on it and
+		 * the text has room. Otherwise keep the read-only Tooltip fallback.
 		 */
 		function withChipCard(anchor, info, detail, sessionId, useSessions, widthAnchorRef) {
-			const interactive = HoverCard !== void 0 && typeof sendGhAction === "function";
+			const interactive = typeof sendGhAction === "function";
 			const content = react_jsx_runtime.jsx(ChipCard, { info, detail, sessionId, useSessions, bounded: interactive });
 			if (interactive) {
 				return react_jsx_runtime.jsx(HoverCard, {
@@ -1844,17 +2331,25 @@ window.__ModuleLoader__.load({
 		 * The chip's leading action glyph, or null when the checkout needs none.
 		 * The SAME token the sidebar row draws, in the node half's severity colour.
 		 * No token means NO GLYPH: a clean, synced checkout has no action to triage,
-		 * so it shows no icon rather than a decorative dot.
+		 * so it shows no icon rather than a decorative dot. The glyph is the
+		 * keyboard trigger for the chip card. The card's action button stays the
+		 * next-step control.
 		 */
 		function chipGlyphNode(info) {
 			const token = info.rowToken;
 			if (typeof token !== "string" || token === "") return null;
-			return react_jsx_runtime.jsx("span", {
+			const label = t("hover.trigger", { action: actionLabel(token) });
+			return react_jsx_runtime.jsx("button", {
 				key: "glyph",
-				role: "img",
-				"aria-label": actionAria(token),
-				style: { color: SEVERITY_FILL[info.rowSeverity] ?? META_STYLE.color, flex: "none", ...GLYPH_TEXT, display: "inline-flex", alignItems: "center" },
-				children: actionGlyphNode(token)
+				type: "button",
+				className: "dsh-git-badge-glyph-button",
+				"aria-label": label,
+				title: label,
+				children: react_jsx_runtime.jsx("span", {
+					"aria-hidden": true,
+					style: { color: SEVERITY_FILL[info.rowSeverity] ?? META_STYLE.color, flex: "none", ...GLYPH_TEXT, display: "inline-flex", alignItems: "center" },
+					children: actionGlyphNode(token)
+				})
 			});
 		}
 
@@ -1936,8 +2431,7 @@ window.__ModuleLoader__.load({
 
 		/**
 		 * The ✎n count as its OWN hover surface: a names-only tooltip. It shares
-		 * the mark's lazy detail fetch and degrades to a plain count without the
-		 * Tooltip primitive.
+		 * the mark's lazy detail fetch and renders the plugin-owned Tooltip.
 		 */
 		function chipCountHover(info, detail, setHovered) {
 			const countText = formatFileCount(info);
@@ -2139,10 +2633,7 @@ window.__ModuleLoader__.load({
 			const text = formatOperationToken(info);
 			const countHover = chipCountHover(info, detail, setHovered);
 			const prTokenHover = chipPrTokenHover(info, hoveredLink, setHoveredLink);
-			const chip = chipAssemble(leadingHover, text, countHover, prTokenHover);
-			// Without a card primitive, the leading cluster renders bare and the badge
-			// still works — the card is an enhancement.
-			return chip;
+			return chipAssemble(leadingHover, text, countHover, prTokenHover);
 		}
 
 		//#endregion
@@ -2258,7 +2749,7 @@ window.__ModuleLoader__.load({
 		 * under Plugins. Reads the shared Config form the registration injects
 		 * and writes back one field ("order") via the form's mutate path. Styled
 		 * like this plugin's other surfaces rather than the host's card
-		 * primitives, which are not exported to plugins.
+		 * components, which are not exported to plugins.
 		 */
 		function GitBadgeOrderCard(props) {
 			const state = props.useGitBadgeOrderCard((snapshot) => snapshot);
@@ -2335,9 +2826,21 @@ window.__ModuleLoader__.load({
 								style: open
 									? { color: "var(--dsw-alias-label-tertiary, #9ea7ad)", flex: "none", transform: "rotate(180deg)", transition: "transform .16s" }
 									: { color: "var(--dsw-alias-label-tertiary, #9ea7ad)", flex: "none", transition: "transform .16s" },
-								children: (primitives !== null && primitives.IconChevronDownOutline14 !== void 0
-									? react_jsx_runtime.jsx(primitives.IconChevronDownOutline14, {})
-									: "\u25BE")
+								children: react_jsx_runtime.jsx("svg", {
+									viewBox: "1 1 14 14",
+									width: 14,
+									height: 14,
+									fill: "none",
+									"aria-hidden": true,
+									focusable: "false",
+									style: { display: "block" },
+									children: react_jsx_runtime.jsx("path", {
+										d: "M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6",
+										stroke: "currentColor",
+										strokeWidth: 1,
+										vectorEffect: "non-scaling-stroke"
+									})
+								})
 							})
 						]
 					}),
@@ -2390,6 +2893,9 @@ window.__ModuleLoader__.load({
 		 * `{ sessionId }` and deliberately ignore the cwd they may also be given.
 		 */
 		function apply(ctx) {
+			if (typeof ctx.effect === "function") {
+				ctx.effect(() => installHoverStyles(), "dsh-git-badge: hover styles");
+			}
 				// Register the badge's locale table at apply time. A host without a locale
 				// service keeps the English fallback. The settings page registers its own
 				// namespace below.
@@ -2676,22 +3182,8 @@ window.__ModuleLoader__.load({
 			// No seam, no apply step: the trailing seat and the hover seat are both
 			// upstream's own. Report the surfaces once, for diagnostics.
 			console.info("[dsh-git-badge] surfaces: input chip = on; sidebar row token = on (upstream trailing seat).");
-			// The hover card depends on a primitive the SHELL seeds, not on anything
-			// this plugin declares. Report the outcome rather than letting a missing
-			// seed look like a missing feature: the try/catch above deliberately keeps
-			// the badge working, which would otherwise make this failure silent.
-			console.info(
-				"[dsh-git-badge] hover card = " +
-					(Tooltip === void 0
-						? "off (this shell seeds no Tooltip primitive) — the chip renders uncarded."
-						: "on (shell Tooltip primitive).")
-			);
-			console.info(
-				"[dsh-git-badge] click-to-act card = " +
-					(HoverCard === void 0
-						? "off (this shell seeds no HoverCard primitive)."
-						: "on (shell HoverCard primitive).")
-			);
+			console.info("[dsh-git-badge] hover controls = on (plugin-owned Tooltip and HoverCard).");
+			console.info("[dsh-git-badge] next-step action = on (chip card and row card).");
 		}
 
 		exports.apply = apply;
@@ -2700,7 +3192,7 @@ window.__ModuleLoader__.load({
 		// Additive; the host reads apply/inject and ignores the rest. The suite
 		// drives these to assert the REQUEST contract — which surface asks for the
 		// expensive extras — without a browser, a fetch or a network.
-		exports.__internals = { targetQuery, worktreeDetail, linkedWorktreesDetail, ghSkillActions, cleanGate, moveCategory, nextStepStatusKey, settingsMessages: SETTINGS_MESSAGES };
+		exports.__internals = { targetQuery, worktreeDetail, linkedWorktreesDetail, ghSkillActions, cleanGate, moveCategory, nextStepStatusKey, settingsMessages: SETTINGS_MESSAGES, Tooltip, HoverCard, isKeyboardFocus };
 		return module.exports;
 	}
 });

@@ -6,15 +6,17 @@
  *  1. LAZINESS. The card's fields cost a `log -10` plus a stash list, so the chip
  *     must not ask for them until a pointer rests on it — the base request asks
  *     for the PR token only, and the row asks for neither.
- *  2. GRACEFUL ABSENCE. A shell without the Tooltip primitive still gets a
- *     working badge, and a response with no `pr` renders exactly the chip it
- *     rendered before `gh` existed.
+ *  2. PLUGIN-OWNED HOVER. The card and tooltip are plugin-owned controls. The
+ *     client requires only baseline browser modules and uses only alias theme
+ *     tokens. A response with no `pr` renders exactly the chip it rendered
+ *     before `gh` existed.
  *
  * The bundle is loaded with a stub loader (test-support/client.mjs): no browser,
  * no fetch, no network.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createClient, elements, expand, rows, sessionsWithRunning, text } from "../test-support/client.mjs";
 
 /**
@@ -62,7 +64,7 @@ const DETAIL = {
 /** The card BODY as an element tree, so a test can read its rows. */
 function cardBody(client, base, detail = base) {
 	const tooltip = elements(expand(client.rawChip(base, detail))).find((el) => el.type === "Tooltip");
-	assert.ok(tooltip !== void 0, "expected the status mark to be wrapped in the Tooltip primitive");
+	assert.ok(tooltip !== void 0, "expected the status mark to be wrapped in the plugin-owned Tooltip");
 	return expand(tooltip.props.label());
 }
 
@@ -108,7 +110,7 @@ test("the PR token wires only the link underline, not a hover fetch", () => {
 	// The token keeps its number, CI state and link, but has no hover card of its
 	// own: the chip/branch card already lists the branch's commits. So the plain
 	// token wires no pointer handler, and the linked token underlines only.
-	const client = createClient({ tooltip: true });
+	const client = createClient();
 	const tokenFor = (pr) => elements(expand(client.rawChip({ ...BASE, pr })))
 		.find((el) => typeof el.props?.["aria-label"] === "string" && el.props["aria-label"].startsWith("pull request 47"));
 	const plain = tokenFor({ number: 47, state: "passing", open: true });
@@ -130,26 +132,38 @@ test("the client tags an id safely, so a crafted id cannot forge a second parame
 
 //#endregion
 
-//#region the Tooltip primitive is optional
+//#region plugin-owned hover controls
 
-test("the chip renders WITHOUT the Tooltip primitive, just uncarded", () => {
-	// the shell seeds primitives; if it ever stops, the badge must survive and only
-	// the card should be lost
-	const client = createClient({ tooltip: false });
-	const raw = client.rawChip({ ...DETAIL });
-	assert.equal(raw.type, "span", "the chip itself must still render");
-	assert.equal(elements(expand(raw)).some((el) => el.type === "svg"), false, "and it draws no mark");
-	assert.ok(text(expand(raw)).includes("main"), "and the branch");
+test("the client requires only the baseline browser modules", () => {
+	const client = createClient();
+	assert.deepEqual(
+		[...new Set(client.required)].sort(),
+		["react", "react-dom", "react/jsx-runtime"],
+		"the plugin ports its hover surface out of the composer without a Harness module"
+	);
 });
 
-test("with the primitive present the MARK is wrapped, and the card is built lazily", () => {
-	const client = createClient({ tooltip: true });
+test("the plugin-owned controls use only alias theme tokens", () => {
+	const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
+	assert.doesNotMatch(source, /--dsw-(?!alias-)/, "a non-alias DSH token is not a plugin contract");
+});
+
+test("the chip always gets the plugin-owned Tooltip wrapper", () => {
+	const client = createClient();
+	const raw = client.rawChip({ ...DETAIL });
+	assert.equal(raw.type, "span", "the chip itself renders");
+	assert.ok(elements(expand(raw)).some((el) => el.type === "Tooltip"), "the plugin-owned Tooltip wraps the chip");
+	assert.ok(text(expand(raw)).includes("main"), "the branch is inside the tooltip anchor");
+});
+
+test("the MARK is wrapped, and the card is built lazily", () => {
+	const client = createClient();
 	const raw = client.rawChip({ ...DETAIL });
 	// the card's anchor is the status mark, NOT the badge: the badge carries the
 	// branch pull-down, and a card opening sideways from the branch text would
 	// fight the very menu the row now offers
 	const tooltip = elements(expand(raw)).find((el) => el.type === "Tooltip");
-	assert.ok(tooltip !== void 0, "the mark is handed to the Tooltip component");
+	assert.ok(tooltip !== void 0, "the mark is handed to the plugin-owned Tooltip component");
 	// the label is a FUNCTION, so the card's tree is only built when it opens
 	assert.equal(typeof tooltip.props.label, "function");
 	assert.equal(tooltip.props.side, "top", "the card opens above the input row");
@@ -158,14 +172,14 @@ test("with the primitive present the MARK is wrapped, and the card is built lazi
 });
 
 test("every hover surface is wrapped before its data lands, so the first hover opens", () => {
-	// Regression: the Tooltip primitive is uncontrolled (it has no `open` prop)
-	// and opens on the CHILD's mouseenter. A wrapper mounted only after the lazy
+	// Regression: the Tooltip is uncontrolled and opens on the CHILD's mouseenter.
+	// A wrapper mounted only after the lazy
 	// detail arrives therefore cannot open for the pointer that fetched it — the
 	// pointer has to leave and return, which was reported as "the first hover does
 	// nothing, the second works". So BOTH wrappers must exist with NO detail
 	// payload (hover: false), and each label must degrade to the base response
 	// rather than claim an empty list. The PR token has no wrapper at all.
-	const client = createClient({ tooltip: true });
+	const client = createClient();
 	const base = { ...BASE };
 	const wrappers = elements(expand(client.rawChip(base))).filter((el) => el.type === "Tooltip");
 	assert.equal(wrappers.length, 2, "only the leading cluster and the count are wrapped");
@@ -181,7 +195,7 @@ test("every hover surface is wrapped before its data lands, so the first hover o
 		.find((el) => text(expand(el.props.children)).includes(base.branch));
 	assert.equal(leadingWrapper(client).props.children.type, "span", "the cluster's child, before detail");
 	// hover: true is what serves the lazy detail slot — the harness models laziness
-	const online = createClient({ tooltip: true, hover: true });
+	const online = createClient({ hover: true });
 	const stated = leadingWrapper(online, { ...base, compareUrl: "https://github.com/owner/repo/compare/main...main" });
 	assert.equal(stated.props.children.type, "span", "and still a span after the compare URL arrives");
 	assert.ok(elements(stated.props.children).some((el) => el.type === "a"), "while the anchor itself is nested INSIDE that stable span");
@@ -194,7 +208,7 @@ test("the chip's hover cards are PORTALED out of the composer", () => {
 	// viewport coordinates are applied relative to the seat at the page bottom, so
 	// the card lands below the fold (or is clipped by the scroll body). The shell's
 	// own composer tooltips portal for exactly this reason.
-	const client = createClient({ tooltip: true });
+	const client = createClient();
 	const wrappers = elements(expand(client.rawChip(BASE))).filter((el) => el.type === "Tooltip");
 	assert.equal(wrappers.length, 2, "the leading cluster and the count");
 	for (const wrapper of wrappers) {
@@ -202,17 +216,49 @@ test("the chip's hover cards are PORTALED out of the composer", () => {
 	}
 });
 
-test("the boot log says which hover-card path was taken", () => {
-	// the primitive comes from the SHELL, so a missing seed must be REPORTED rather
-	// than looking like a missing feature — the try/catch keeps the badge working,
-	// which would otherwise make that failure completely silent
-	const withPrimitive = createClient({ tooltip: true }).logs.join("\n");
-	assert.match(withPrimitive, /hover card = on/, `expected an "on" report, got: ${withPrimitive}`);
-	assert.match(withPrimitive, /click-to-act card = on/, "the interactive primitive is reported too");
-	const withoutPrimitive = createClient({ tooltip: false }).logs.join("\n");
-	assert.match(withoutPrimitive, /hover card = off/, `expected an "off" report, got: ${withoutPrimitive}`);
-	assert.match(withoutPrimitive, /Tooltip/, "and the report should name the missing primitive");
-	assert.match(withoutPrimitive, /click-to-act card = off/, "and the interactive primitive too");
+test("the boot log reports the plugin-owned hover controls", () => {
+	const logs = createClient().logs.join("\n");
+	assert.match(logs, /hover controls = on \(plugin-owned Tooltip and HoverCard\)/);
+	assert.match(logs, /next-step action = on \(chip card and row card\)/);
+	assert.ok(!logs.includes("primitives"), "the log names no Harness primitive seed");
+});
+
+test("the chip glyph is the keyboard trigger for the chip card", () => {
+	const client = createClient();
+	const button = elements(client.chip({ ...BASE, rowToken: "push", rowSeverity: "business" }))
+		.find((element) => element.type === "button" && element.props.className === "dsh-git-badge-glyph-button");
+	assert.ok(button !== void 0, "the glyph is a button");
+	assert.equal(button.props["aria-label"], "Show Git details for push");
+	assert.equal(button.props.title, "Show Git details for push");
+});
+
+test("the plugin HoverCard wires pointer, focus, click, and keyboard handlers", () => {
+	const client = createClient();
+	const tree = client.internals.HoverCard({
+		anchor: { type: "span", props: { children: "anchor" } },
+		content: null,
+		widthAnchorRef: { current: null }
+	});
+	const wrapper = elements(tree).find((element) => element.type === "span" && typeof element.props.onFocus === "function");
+	assert.ok(wrapper !== void 0, "the card wrapper exists");
+	for (const name of ["onBlur", "onClick", "onFocus", "onKeyDown", "onPointerEnter", "onPointerLeave"]) {
+		assert.equal(typeof wrapper.props[name], "function", `the wrapper wires ${name}`);
+	}
+});
+
+test("only keyboard focus pins the card open", () => {
+	const { isKeyboardFocus } = createClient().internals;
+	assert.equal(
+		isKeyboardFocus({ target: { matches: (selector) => selector === ":focus-visible" } }),
+		true,
+		"keyboard focus pins the card"
+	);
+	assert.equal(
+		isKeyboardFocus({ target: { matches: () => false } }),
+		false,
+		"a mouse click focus does not pin the card"
+	);
+	assert.equal(isKeyboardFocus(), true, "missing event data keeps the conservative path");
 });
 
 //#endregion
@@ -221,7 +267,7 @@ test("the boot log says which hover-card path was taken", () => {
 
 test("the card spells out the checkout's verdict, including the file breakdown", () => {
 	// branch/upstream/sync moved to the branch name's hover (the lineage surface)
-	const body = card(createClient({ tooltip: true, hover: true }), BASE);
+	const body = card(createClient({ hover: true }), BASE);
 	assert.ok(!body.includes("origin/main"), "upstream is lineage, not the card's");
 	assert.ok(!body.includes("\u21911 \u21932"), "sync too");
 	// the chip's single ✎n split into what it actually is
@@ -232,12 +278,12 @@ test("the card spells out the checkout's verdict, including the file breakdown",
 });
 
 test("a clean tree says so rather than rendering an empty breakdown", () => {
-	const body = card(createClient({ tooltip: true, hover: true }), { branch: "main", dirty: false });
+	const body = card(createClient({ hover: true }), { branch: "main", dirty: false });
 	assert.ok(body.includes("clean"), `expected an explicit clean: ${body}`);
 });
 
 test("a branch with no pull request says so on the state row", () => {
-	const rendered = client_labels(createClient({ tooltip: true, hover: true }), { branch: "feat/x", dirty: false });
+	const rendered = client_labels(createClient({ hover: true }), { branch: "feat/x", dirty: false });
 	assert.ok(rendered.includes("no pull request"), `the state row states the fact: ${rendered}`);
 });
 
@@ -246,7 +292,7 @@ test("the default branch is named as the base, never as a branch with no PR", ()
 	// so "no pull request" there nags for something that cannot exist. The node
 	// half already flags the default branch for exactly this suppression; the
 	// always-render row (0.17.0) only ever made sense on a feature branch.
-	const rendered = client_labels(createClient({ tooltip: true, hover: true }), {
+	const rendered = client_labels(createClient({ hover: true }), {
 		branch: "main",
 		upstream: "origin/main",
 		defaultBranch: true,
@@ -259,7 +305,7 @@ test("the default branch is named as the base, never as a branch with no PR", ()
 test("the default branch does not state base-relative counts against itself", () => {
 	// "2 ahead, 1 behind main" WHILE ON main is self-referential, and that
 	// divergence is already the chip's own arrow token.
-	const rendered = client_labels(createClient({ tooltip: true, hover: true }), {
+	const rendered = client_labels(createClient({ hover: true }), {
 		branch: "main",
 		upstream: "origin/main",
 		defaultBranch: true,
@@ -282,7 +328,7 @@ function client_labels(client, base, detail = base) {
 test("the collapsed untracked fallback is disclosed in the card", () => {
 	// the node half reports which mode answered precisely so this can be said: an
 	// under-count must never be presented as exact
-	const body = card(createClient({ tooltip: true, hover: true }), {
+	const body = card(createClient({ hover: true }), {
 		branch: "main",
 		dirty: true,
 		untrackedFiles: 1,
@@ -295,7 +341,7 @@ test("the card merges the checkout verdict and the branch lineage, without the c
 	// ONE card now: the leading cluster (glyph + branch) opens the checkout rows
 	// AND the branch's lineage rows. The untracked NAMES still live on the count's
 	// own tooltip, so the card does not repeat that list.
-	const body = card(createClient({ tooltip: true, hover: true }), BASE, DETAIL);
+	const body = card(createClient({ hover: true }), BASE, DETAIL);
 	assert.ok(!body.includes("notes/todo.txt"), `no untracked row: ${body}`);
 	assert.ok(!body.includes("\u2026 and 3 more"), "no untracked and-k-more");
 	assert.ok(body.includes("2 stashed"), "stash stays on the card");
@@ -303,7 +349,7 @@ test("the card merges the checkout verdict and the branch lineage, without the c
 });
 
 test("the chip card splits the merge verdict from the base counts", () => {
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	const data = {
 		...BASE,
 		pr: { number: 7, state: "passing", mergeState: "CLEAN", review: "APPROVED", open: true },
@@ -322,7 +368,7 @@ test("a tokenless chip STILL opens the card from its leading cluster", () => {
 	// The retired mark was the card's ONLY anchor. A clean checkout has no token,
 	// so without this the whole card would be unreachable. The cluster — the glyph
 	// when there is one, plus the branch, which ALWAYS exists — is the anchor.
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	const clean = { branch: "feat/x", upstream: "origin/feat/x", ahead: 0, behind: 0, dirty: false };
 	const raw = client.rawChip(clean);
 	const tooltip = elements(expand(raw)).find((el) => el.type === "Tooltip");
@@ -338,7 +384,7 @@ test("the card names the linked worktrees the session is NOT following", () => {
 	// workspace checkout until DSH records a different working directory, and the
 	// card cannot otherwise tell that state from a repository with no worktrees.
 	// The node half sends the count under detail=1, and the card is where it lands.
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	const body = card(client, BASE, { ...DETAIL, linkedWorktrees: 2 });
 	assert.ok(body.includes("2 linked"), `the count is on the card: ${body}`);
 	assert.ok(body.includes("stays in the workspace checkout"), "and says what it means");
@@ -350,7 +396,7 @@ test("the card names the linked worktrees the session is NOT following", () => {
 test("the leading card carries the branch's lineage, including its commits", () => {
 	// The lineage is no longer a SEPARATE card: it is the bottom half of the one
 	// card the leading cluster opens. Identify that label by its commit hashes.
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	const rendered = client.rawChip(BASE, DETAIL);
 	const labels = elements(expand(rendered)).filter((el) => el.type === "Tooltip").map((el) => text(expand(el.props.label())));
 	const leading = labels.find((l) => l.includes("abc1234"));
@@ -367,7 +413,7 @@ test("the chip card leads with the action header, and the server's verdict is th
 	// clean feature branch, pushed, no PR: the picker offers /gh pr (an extra),
 	// but the server's next is null — so the card must stay quiet rather than
 	// promoting that extra into its next line. No rowToken either, so no header.
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	const clean = { branch: "feat/x", upstream: "origin/feat/x", ahead: 0, behind: 0, dirty: false };
 	const cleanBody = card(client, clean);
 	assert.ok(!cleanBody.includes("action"), `no header without a token: ${cleanBody}`);
@@ -398,7 +444,7 @@ test("the PR token has no tooltip of its own", () => {
 	// The chip/branch card already lists the branch's commits, so the token
 	// carries the number, the CI state and the link only. A detail payload that
 	// still names prCommits must not open anything from the token.
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	const base = { ...BASE, pr: { number: 47, state: "passing", open: true } };
 	const detail = {
 		...base,
@@ -414,9 +460,9 @@ test("the PR token has no tooltip of its own", () => {
 });
 
 test("the detail fields appear only once detail has been fetched", () => {
-	const without = card(createClient({ tooltip: true, hover: false }), BASE, DETAIL);
+	const without = card(createClient({ hover: false }), BASE, DETAIL);
 	assert.ok(!without.includes("stashed"), "no stash before the detail request");
-	const withDetail = card(createClient({ tooltip: true, hover: true }), BASE, DETAIL);
+	const withDetail = card(createClient({ hover: true }), BASE, DETAIL);
 	assert.ok(withDetail.includes("2 stashed"), "the stash count");
 });
 
@@ -427,7 +473,7 @@ test("the detail fields appear only once detail has been fetched", () => {
 test("the card names WHICH worktree the badge describes", () => {
 	// The chip shows the branch alone, so this row is the only place a tree is
 	// identified.
-	const client = createClient({ tooltip: true });
+	const client = createClient();
 	const followed = card(client, {
 		...BASE,
 		branch: "chore/global-skills-tiering",
@@ -458,7 +504,9 @@ test("the chip puts a compact full-colour tree between the branch name and the s
 		worktreeName: "auth-fix"
 	};
 	const raw = client.rawChip(tree);
-	const branchSpan = raw.props.children[0].props.children[1];
+	const tooltip = elements(expand(raw)).find((el) => el.type === "Tooltip");
+	assert.ok(tooltip !== void 0, "the chip's leading cluster is wrapped");
+	const branchSpan = tooltip.props.children.props.children[1];
 	assert.equal(branchSpan.props.style.display, "inline-flex", "the branch is a flex row");
 	assert.equal(branchSpan.props.style.alignItems, "center", "the tree centres with the text");
 	assert.equal(branchSpan.props.style.gap, "4px", "a small gap separates branch, tree and sync");
@@ -493,7 +541,7 @@ test("the branch link keeps the tree spaced and centred", () => {
 	// The detail payload turns the branch into a compare link. The tree stays
 	// between the name and the sync suffix, and the anchor carries the same flex
 	// row so the spacing and centring survive the link.
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	const detail = {
 		...BASE,
 		branch: "feat/auth-fix",
@@ -519,7 +567,7 @@ test("the card names the conversation's OWN checkout when the badge followed a w
 	// Once the chip's branch and counts describe a followed worktree, the
 	// checkout's own state is nowhere else on screen — that is the whole reason
 	// this row exists. It is detail-gated like every other expensive field.
-	const client = createClient({ tooltip: true });
+	const client = createClient();
 	const followed = {
 		...BASE,
 		branch: "chore/global-skills-tiering",
@@ -535,7 +583,7 @@ test("the card names the conversation's OWN checkout when the badge followed a w
 });
 
 test("the card has no checkout row when the badge describes the conversation's own directory", () => {
-	const client = createClient({ tooltip: true });
+	const client = createClient();
 	const body = card(client, { ...BASE, checkout: { branch: "main", dirty: false } });
 	assert.ok(!body.includes("checkout"), `the row would be pure repetition: ${body}`);
 });
@@ -543,7 +591,7 @@ test("the card has no checkout row when the badge describes the conversation's o
 test("a followed checkout with no checkout payload yet shows no empty row", () => {
 	// the base request carries worktreeFollowed but NOT checkout: the row must wait
 	// for the detail response rather than render a blank
-	const client = createClient({ tooltip: true });
+	const client = createClient();
 	const body = card(client, { ...BASE, isWorktree: true, worktreeName: "linked-tree", worktreeFollowed: true });
 	assert.ok(!body.includes("checkout"), `expected no row before detail lands: ${body}`);
 });
@@ -646,12 +694,12 @@ test("the idle gate reports ON when the shell supplies the hook", () => {
 test("the lineage always states the state row, even with no pull request", () => {
 	// the row can no longer be silent: a branch with no PR says so, and one with
 	// counts speaks against the base branch in words rather than arrows
-	const noPr = client_labels(createClient({ tooltip: true, hover: true }), { branch: "feat/x", dirty: false });
+	const noPr = client_labels(createClient({ hover: true }), { branch: "feat/x", dirty: false });
 	const mergeRow = noPr.split(" | ").find((l) => l.includes("state"));
 	assert.ok(mergeRow !== void 0, `the merge row always renders: ${noPr}`);
 	assert.ok(mergeRow.includes("no pull request"));
 	// ahead/behind main joins the same row when the counts are known
-	const withCounts = client_labels(createClient({ tooltip: true, hover: true }), {
+	const withCounts = client_labels(createClient({ hover: true }), {
 		...BASE,
 		pr: { number: 7, state: "passing", mergeState: "CLEAN", review: "APPROVED", open: true },
 		mainAhead: 3,
@@ -666,7 +714,7 @@ test("the lineage phrases the state blocker", () => {
 	// BLOCKED must say why — a dead-end word names the next action instead.
 	// Draft outranks: fixing checks on a draft is wasted work until it is
 	// marked ready.
-	const lineage = client_labels(createClient({ tooltip: true, hover: true }), {
+	const lineage = client_labels(createClient({ hover: true }), {
 		...BASE,
 		pr: { number: 142, state: "failing", draft: true, review: "REVIEW_REQUIRED", open: true },
 		draft: true
@@ -675,7 +723,7 @@ test("the lineage phrases the state blocker", () => {
 	assert.ok(mergeRow !== void 0, `expected a merge row: ${lineage}`);
 	assert.ok(mergeRow.includes("blocked: draft"), `draft outranks: ${mergeRow}`);
 
-	const reviewBlocked = client_labels(createClient({ tooltip: true, hover: true }), {
+	const reviewBlocked = client_labels(createClient({ hover: true }), {
 		...BASE,
 		pr: { number: 142, state: "passing", mergeState: "BLOCKED", review: "REVIEW_REQUIRED", open: true }
 	});
@@ -683,7 +731,7 @@ test("the lineage phrases the state blocker", () => {
 	assert.ok(mergeRow2 !== void 0 && mergeRow2.includes("blocked: review required"), `review required: ${mergeRow2}`);
 
 	// CLEAN is stated, not silent: the merge row always renders and says so
-	const clean = client_labels(createClient({ tooltip: true, hover: true }), {
+	const clean = client_labels(createClient({ hover: true }), {
 		...BASE,
 		pr: { number: 142, state: "passing", mergeState: "CLEAN", review: "APPROVED", open: true }
 	});
@@ -692,7 +740,7 @@ test("the lineage phrases the state blocker", () => {
 });
 
 test("the PR is NOT in any hover: the chip token carries it", () => {
-	const rendered = client_labels(createClient({ tooltip: true, hover: true }), BASE);
+	const rendered = client_labels(createClient({ hover: true }), BASE);
 	assert.ok(!rendered.includes("#142"), `no PR row in the hovers: ${rendered}`);
 });
 

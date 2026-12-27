@@ -10,6 +10,15 @@ npm. 0.6.0 is the first release recorded here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Plugin-owned chip hover controls.** The input chip's hover card and count
+  tooltip are plugin-owned controls copied from the host behavior. The client
+  no longer imports a Harness client package and requires only the baseline
+  React modules. The chip glyph opens the card from the keyboard, and the
+  next-step button stays inside the card. The Settings page chevron is a local
+  icon.
+
 ## [0.25.0] - 2026-12-26
 
 ### Added

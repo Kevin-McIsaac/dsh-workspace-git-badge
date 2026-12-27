@@ -48,7 +48,7 @@ function chipCards(client, data, detail = data) {
 }
 
 test("the chip card speaks Chinese for labels, action keys, files, operation and commits", () => {
-	const client = createClient({ tooltip: true, hover: true, locale: "zh" });
+	const client = createClient({ hover: true, locale: "zh" });
 	const cards = chipCards(client, BASE, BASE);
 	const card = cards.find((body) => text(body).includes("领先 origin/feat/x 2 个提交"));
 	assert.ok(card, "the leading card opens with the localized action header");
@@ -103,6 +103,15 @@ test("the token aria label is localized for merge as well", () => {
 	const client = createClient({ locale: "zh" });
 	const cell = client.rowToken({ ...BASE, rowToken: "merge", rowSeverity: "success" });
 	assert.equal(cell.props["aria-label"], "Git 操作：合并");
+});
+
+test("the chip glyph card trigger is localized", () => {
+	const client = createClient({ locale: "zh" });
+	const button = elements(client.chip({ ...BASE, rowToken: "push", rowSeverity: "business" }))
+		.find((element) => element.type === "button" && element.props.className === "dsh-git-badge-glyph-button");
+	assert.ok(button !== void 0, "the glyph is a button");
+	assert.equal(button.props["aria-label"], "显示 Git 详情：推送");
+	assert.equal(button.props.title, "显示 Git 详情：推送");
 });
 
 test("a Chinese clean checkout does not compare against the translated word 干净", () => {

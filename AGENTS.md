@@ -9,7 +9,8 @@ git status badges: an input-row chip (`conversation.input.left`) and a sidebar
 **session-row action glyph** (`sidebar.session.row.trailing`), both on upstream
 seats. The glyph sits on the session row because that is the row that knows
 which checkout the conversation is working in; the hover card rides
-upstream's own `sidebar.session.row.hover` seat.
+upstream's own `sidebar.session.row.hover` seat. The chip's branch card and
+count tooltip are plugin-owned controls under the plugin prefix.
 
 **No patch is needed, and the patcher is gone.** Every surface rides an upstream
 seat. The package has no CLI and no anchor patch. Which checkout a session is in
