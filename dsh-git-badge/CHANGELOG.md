@@ -10,6 +10,15 @@ npm. 0.6.0 is the first release recorded here.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-28
+
+### Fixed
+
+- **DSH 0.4 workspace resolution.** Workspace directories now resolve through
+  the default environment when the workspace entity no longer carries `path`,
+  while older DSH releases keep using `path`. The badge and `/gh` surfaces work
+  again on DSH 0.4.0-rc.1.
+
 ## [1.0.0] - 2026-12-27
 
 ### Added
