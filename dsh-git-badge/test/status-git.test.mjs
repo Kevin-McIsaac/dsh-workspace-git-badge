@@ -28,17 +28,49 @@ test("a healthy repository with a remote has no setup issues", async (t) => {
 	assert.equal(info.setup, void 0);
 });
 
-test("a repository with no remote gets a non-blocking no-remote issue", async (t) => {
+test("a repository with no remote warns and offers publish, not a setup hint", async (t) => {
 	const repo = await makeRepo(t);
 	await repo.commit("initial");
 	const info = await gitStatus(repo.root);
 	assert.deepEqual(info.setup, { issues: [{ code: "no-remote", blocking: false }] });
-	assert.equal(info.rowToken, "in sync", "a hint does not take the row token");
+	assert.equal(info.rowToken, "publish", "the missing remote is the row's verdict");
+	assert.equal(info.rowWhyKey, "row.why.no-remote");
+	assert.equal(info.rowSeverity, "warn");
 	assert.equal(info.next, void 0, "and no primary suggestion");
 	const withPr = await gitStatus(repo.root, false, true);
 	const setup = withPr.actions?.find((action) => action.args === "setup");
 	assert.ok(setup, "the picker still offers /gh setup");
 	assert.equal(setup.primary, void 0, "as a standing option, not the next step");
+	const publish = withPr.actions?.find((action) => action.args === "publish");
+	assert.ok(publish, "the picker offers /gh publish");
+	assert.equal(publish.primary, void 0, "as a standing option, not the next step");
+});
+
+test("a fresh repository offers commit, not publish, until the first commit exists", async (t) => {
+	const repo = await makeRepo(t);
+	await repo.write("a.txt", "first\n");
+	const before = await gitStatus(repo.root, false, true);
+	assert.equal(before.unborn, true);
+	assert.equal(before.next?.args, "commit", "the first commit is the next step");
+	assert.equal(before.actions.some((action) => action.args === "publish"), false, "publish waits for the first commit");
+	assert.equal(before.actions.some((action) => action.args === "push"), false, "push waits for the first commit");
+	await repo.commit("first", {});
+	const after = await gitStatus(repo.root, false, true);
+	assert.equal(after.unborn, false);
+	assert.equal(after.next, void 0, "nothing ranked to do");
+	assert.ok(after.actions.some((action) => action.args === "publish"), "publish appears after the first commit");
+	assert.equal(after.rowToken, "publish");
+});
+
+test("an empty repository warns about no commits and offers no publish action", async (t) => {
+	const repo = await makeRepo(t);
+	const info = await gitStatus(repo.root, false, true);
+	assert.equal(info.unborn, true);
+	assert.equal(info.next, void 0, "there is no action to take yet");
+	assert.equal(info.rowToken, "commit", "the warning says what the repository needs");
+	assert.equal(info.rowWhyKey, "action.why.unborn");
+	assert.equal(info.rowSeverity, "warn");
+	assert.equal(info.actions.some((action) => action.args === "publish"), false, "no dead-end Publish action");
 });
 
 test("missing git identity is a blocking setup issue", async (t) => {
@@ -552,8 +584,10 @@ test("setup ranks first only when it blocks, and non-blocking setup stays a hint
 		...ROW_BASE,
 		setup: { issues: [{ code: "no-remote", blocking: false }] }
 	});
-	assert.equal(hint.rowToken, "in sync", "a hint does not take the row token");
+	assert.equal(hint.rowToken, "publish", "the missing remote is the row's verdict");
+	assert.equal(hint.rowWhyKey, "row.why.no-remote");
 	assert.equal(hint.next, null);
+	assert.ok(hint.actions.some((action) => action.args === "publish"), "the picker offers /gh publish");
 	const standing = hint.actions.find((action) => action.args === "setup");
 	assert.ok(standing, "the picker still offers /gh setup");
 	assert.equal(standing.primary, void 0);
@@ -637,6 +671,7 @@ test("rowWhy carries the winning row rule's reason, for a glyph with no room for
 test("a clean repository response carries the idle rowToken", async (t) => {
 	const repo = await makeRepo(t);
 	await repo.commit("initial");
+	await repo.withUpstream();
 	const info = await gitStatus(repo.root);
 	assert.equal(info.rowToken, "in sync", "nothing to do, so the idle verdict");
 	assert.equal(info.rowTokenWhy, "clean and matching the remote", "with its reason");
@@ -810,15 +845,18 @@ test("the detail payload carries capped, shortened untracked names", async (t) =
 });
 
 test("a dirty repository response carries the commit suggestion", async (t) => {
-	// makeRepo has no remote: upstream is undefined, so the first-publish rule
-	// outranks the commit suggestion — documented here end-to-end.
+	// makeRepo has no remote: the first publish is a standing action, not a
+	// ranked next step, so the dirty work is still the suggestion.
 	const repo = await makeRepo(t);
 	await repo.commit("initial");
 	await repo.write("b.txt", "dirty\n");
 	const info = await gitStatus(repo.root);
 	assert.equal(info.git, true);
-	assert.equal(info.next.args, "push");
-	assert.equal(info.next.why, "no upstream configured");
+	assert.equal(info.next.args, "commit");
+	assert.match(info.next.why, /work to commit/);
+	const withPr = await gitStatus(repo.root, false, true);
+	assert.ok(withPr.actions.some((action) => action.args === "publish"), "the picker offers /gh publish");
+	assert.equal(withPr.actions.some((action) => action.args === "push"), false, "no remote cannot be pushed");
 });
 
 test("the base response flags the repository's default branch", async (t) => {

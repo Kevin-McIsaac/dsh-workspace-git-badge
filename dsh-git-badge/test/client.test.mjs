@@ -33,6 +33,7 @@ const TOKENS = [
 	["pull", null, "business"],
 	["update", null, "business"],
 	["push", null, "business"],
+	["publish", null, "warn"],
 	["in sync", null, "success"]
 ];
 
@@ -40,7 +41,7 @@ const TOKENS = [
 const SEVERITY = Object.fromEntries(TOKENS.map(([token, , severity]) => [token, severity]));
 
 /** The tokens whose icons are DRAWN, not typed: the arrows, the idle disc and merge. */
-const DRAWN = new Set(["push", "pull", "sync", "update", "in sync", "merge"]);
+const DRAWN = new Set(["push", "publish", "pull", "sync", "update", "in sync", "merge"]);
 
 /** True when any node in the tree is an <svg>. */
 const hasSvg = (node) => elements(node).some((element) => element.type === "svg");

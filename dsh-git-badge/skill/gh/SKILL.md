@@ -1,7 +1,7 @@
 ---
 name: gh
-description: Git and GitHub operations for the current checkout, driven by an invocation argument — /gh push, /gh pr, /gh pull, /gh secrets, /gh commit, /gh checks <n>, /gh setup, or bare /gh to do the single highest-priority next action.
-whenToUse: When the user picks a git action from the commands menu (/gh push, /gh pr, /gh setup, …) or asks to sync, publish, set up, check secrets, or open a pull request for the checkout they are working in.
+description: Git and GitHub operations for the current checkout, driven by an invocation argument — /gh push, /gh publish, /gh pr, /gh pull, /gh secrets, /gh commit, /gh checks <n>, /gh setup, or bare /gh to do the single highest-priority next action.
+whenToUse: When the user picks a git action from the commands menu (/gh push, /gh publish, /gh pr, /gh setup, …) or asks to sync, publish, set up, check secrets, or open a pull request for the checkout they are working in.
 ---
 
 # gh — git/GitHub actions for this checkout
@@ -27,15 +27,19 @@ unstaged / untracked / unmerged), plus any in-progress operation marker
 ## Sub-commands
 
 - **`/gh next`** (or bare `/gh`) — do the single highest-priority action, first
-  match wins: a setup blocker first (see `/gh setup`), resume a paused operation (`git merge --continue`,
+  match wins: a setup blocker first (see `/gh setup`); if there is no commit
+  yet, use the first-commit step of `/gh publish` (do not push or publish);
+  resume a paused operation (`git merge --continue`,
   `git rebase --continue`, …; a squash merge concludes with `git commit`);
   resolve unmerged files only WITH the user; `git pull --ff-only` when behind;
-  `git push -u origin <branch>` when there is no upstream OR the upstream names
-  a different branch (a feature branch still tracking `origin/main` is the common
-  case); `git push` when ahead of a same-named upstream; stage and commit when
+  `git push -u origin <branch>` when a remote exists and there is no upstream OR
+  the upstream names a different branch (a feature branch still tracking
+  `origin/main` is the common case); `git push` when ahead of a same-named upstream; stage and commit when
   dirty (`git commit` if work is already staged,
   `git add -p && git commit` for unstaged edits, `git add -A && git commit`
-  only for untracked-only changes, which `add -p` cannot see); `gh pr checks
+  only for untracked-only changes, which `add -p` cannot see); when there is no
+  remote and the work is clean, do not push and do not invent one: say that the
+  work exists only on this computer and point the user to `/gh publish`; `gh pr checks
   <n> --watch` when CI fails. Clean and synced → say so and stop.
 
   Before staging or committing, run the secret scanner from `/gh secrets`.
@@ -56,14 +60,28 @@ unstaged / untracked / unmerged), plus any in-progress operation marker
   plain words, with the exact command you propose for each. Run a fix only after
   an explicit yes for that item. Never guess a name, an email or a remote URL.
   - **No repository:** ask, then run `git init` (do not commit, add a remote, or
-    choose a branch on the user's behalf without a separate yes).
+    choose a branch on the user's behalf without a separate yes). Include the
+    README in the same approval:
+    - Check the repository root for a README file. Treat `README` and
+      `README.*` as a README, in any letter case.
+    - If none exists, show the `git init` command and this README content
+      together. One explicit yes covers both. Then run `git init` and write
+      `README.md` with the heading `# README`, one blank line, then
+      `Repo initialised by [dsh-workspace-git-badge](https://github.com/Kevin-McIsaac/dsh-workspace-git-badge).`
+      as the only other line.
+    - If a README exists, show only the `git init` command. Do not create a
+      README.
+    - Do not commit the new file.
+    Then tell the user that a new repository needs a first commit before `/gh publish`.
   - **Missing identity:** ask for the name and email. Ask whether to set them in
     this repository only or in the user's global git config. Run `git config`
     with the values the user gives. Do not derive them from the OS user, a
     previous commit, or an email domain.
-  - **No remote:** ask for the remote URL (or offer `gh repo create` only after
-    the user asks for a new GitHub repository). Run `git remote add origin
-    <url>` only with the URL the user supplies.
+  - **No remote:** if there is no commit yet, guide the first commit first (see
+    `/gh publish`). Otherwise tell the user that `/gh publish` puts the
+    repository on GitHub for the first time. If the user wants an existing
+    remote instead, ask for its URL. Run `git remote add origin <url>` only with
+    the URL the user supplies.
   - **Missing or logged-out `gh`:** give the install link
     (https://cli.github.com/) or tell the user to run `gh auth login` in their
     own terminal. The login is interactive, so do not start it yourself. Never
@@ -72,11 +90,59 @@ unstaged / untracked / unmerged), plus any in-progress operation marker
   After each fix, re-run the check and report what changed. If the user says no,
   stop and leave that item open.
 
+- **`/gh publish`** — put this repository on GitHub for the first time. Use it
+  when the repository has no remote. If any remote exists, stop and tell the
+  user that `/gh push` updates an existing GitHub copy. Never add a second
+  remote.
+
+  1. Check `gh auth status`. If `gh` is missing or not logged in, give the
+     `/gh setup` fix and stop. Do not ask for a token or password.
+  2. If there is no commit yet (`git rev-parse --verify HEAD` fails), offer to
+     make the first commit:
+     - If `git status --porcelain` prints nothing, stop. Tell the user to add a
+       file first, then run `/gh publish` again.
+     - Check `git config --get user.name` and `git config --get user.email`. If
+       either is missing, hand off to `/gh setup` and stop.
+     - Run the pending secret scanner `{{SECRETS_SCAN}}`. If it reports a
+       finding, stop the commit and use the finding rules in step 3. Resume this
+       step after the finding is fixed.
+     - Show the files that will be saved and the commit message. Ask for an
+       explicit yes. Then stage the named files and commit them as in
+       `/gh commit`.
+  3. Run both secret scanners. The pending scan is
+     `{{SECRETS_SCAN}}`
+     and the history scan is
+     `{{SECRETS_SCAN_HISTORY}}`
+     Each prints one path and one rule name per finding, and never the value.
+     If either reports a finding, stop. Do not create a repository or push.
+     - For a pending finding in an untracked file, offer the exact `.gitignore`
+       line for that path. Ask before you write it. Run the pending scanner
+       again.
+     - For a pending finding in a tracked file, tell the user to remove the
+       secret from the file. Do not commit or discard their work for them.
+     - For a history finding, explain that the secret is in an old commit and
+       would go to GitHub. A new commit does not remove it from history. If the
+       secret is still valid, tell the user to replace it. Stop. Rewrite history
+       only if the user asks for it explicitly.
+  4. Ask for the repository name, with the folder name as the default. Show the
+     plan: the name, the visibility, the remote name `origin`, the branch, and
+     that uncommitted changes stay on this computer. Ask for `private` or
+     `public`, with `private` as the default. Ask for an explicit yes before you
+     create the repository.
+  5. Create the repository without a push:
+     `GIT_TERMINAL_PROMPT=0 gh repo create <name> --private --source <repo-root> --remote origin`
+     Use `--public` only when the user chose public. Stop on an error and report
+     it verbatim. Do not retry with a different name.
+  6. Report the repository URL. Ask for an explicit yes before the first push.
+     Then run `GIT_TERMINAL_PROMPT=0 git push -u origin <branch>`. Report the
+     result and the repository URL. Stop on an error and report it verbatim.
+
 - **`/gh push`** — `git push` when the upstream shares the branch name. If there
   is no upstream, OR the upstream names a different branch (a feature branch
   tracking `origin/main` is the common case), run `git push -u origin <branch>`:
   a bare `git push` is refused there under the default `push.default=simple`, and
-  `-u` publishes under the branch's own name and repairs the tracking. If the
+  `-u` publishes under the branch's own name and repairs the tracking. If there
+  is no remote, use `/gh publish` and do not invent a remote. If the
   push is rejected as non-fast-forward, STOP and ask: offer `--force-with-lease`
   as the option, never plain `--force`, and never without an explicit yes.
 
@@ -94,7 +160,8 @@ unstaged / untracked / unmerged), plus any in-progress operation marker
   and rule name. It never prints the secret value. If it reports a finding,
   stop. Report the paths and rules. Do not stage or commit. A tracked finding
   must be removed. An untracked file can be ignored by adding it to
-  `.gitignore`. There is no allowlist.
+  `.gitignore`. There is no allowlist. `/gh publish` runs the same scan over
+  every commit before the first push.
 
 - **`/gh commit`** — first run the secret scanner from `/gh secrets`. If it
   reports a finding, stop and report it. Otherwise commit the current work:
@@ -185,6 +252,8 @@ the `gh-pr` skill; hand off rather than improvise a lifecycle.
   `/gh clean`'s dry run and verbatim quote come before any `git clean -f`.
 - Never `git init`, set `user.name` or `user.email`, add a remote, or run an
   interactive login without the user's explicit yes for that item.
+- Never create a GitHub repository or push to a new remote without an explicit
+  yes for each step. Never make a public repository the default.
 - `GIT_TERMINAL_PROMPT=0` on network commands so a missing credential fails
   fast instead of hanging.
 - One operation per invocation; report the outcome, then stop.

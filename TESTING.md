@@ -71,10 +71,11 @@ Write a file BEFORE `watchWorkspace` when a test must prove that only the git-di
 watcher (not the root watch) produced a notification — otherwise a root-watch
 event from the setup can satisfy the assertion.
 
-Two deliberate limits: a workspace with **no `.git` is never polled** (it is not a
-repository; the retry backoff covers it), and because degraded mode uses the cheap
-collapsed untracked mode, **a new file inside an already-untracked directory does
-not move the key** — that case waits for the 60s client poll on a broken-watcher
+Two deliberate limits: a workspace with **no `.git` runs only a non-recursive
+root watcher (or a 1s `.git` check if that watcher cannot run)**, never a content
+poll, and because degraded mode uses the cheap collapsed
+untracked mode, **a new file inside an already-untracked directory does not move
+the key** — that case waits for the 60s client poll on a broken-watcher
 workspace. The alternative was an `-uall` walk every 5 seconds, which is not worth
 it for a degraded path.
 
@@ -253,9 +254,17 @@ the checkout and the pull request rides upstream's own
   before concluding the token is broken.
 - **Setup/health changed** → the suite covers a non-repository, missing
   identity, no remote, and a missing/logged-out `gh`, plus the setup token and
-  the `/gh setup` safety rules. In a session whose folder is not a repository,
+  the `/gh setup` safety rules. The suite also pins the new-repository README:
+  the `git init` approval includes the exact text, any README case variant is
+  left alone, and setup does not commit the file. It also covers the fast
+  setup path: the non-repository root watcher (or its 1s fallback) upgrades to the repository watcher. The
+  GitHub-login hint still waits for the normal 60s health cache. In a session whose folder is not a repository,
   confirm the chip says `set up git` and the hover card names the issue. The
   `/gh setup` live proof needs a real agent turn and a user who answers yes.
+  After `git init`, the chip must change within about one second.
+  For the README, confirm that the plan shows the README text, that one yes
+  covers `git init` and the file, and that no new file appears when a README
+  already exists. A repository that setup creates is not empty after this step.
   Badge text and the Settings page follow the DSH locale in English and
   Chinese.
 - **Click-to-act or badge locale changed** → the suite covers the sender (a fake
@@ -281,6 +290,19 @@ the checkout and the pull request rides upstream's own
   confirm the warning clears. The `/gh commit` skill must refuse while a finding
   exists. The scanner reports paths and rule names only. Terminal `git commit`
   is not blocked; no hook is installed.
+- **First publish changed** → the suite covers the no-remote `publish` token and
+  warning in both cards, the standing `/gh publish` action, the full-history
+  scanner (deleted files, other branches, templates and binary), the history
+  CLI's exit code and value-free output, the `/gh publish` skill rules (both
+  scans, private default, separate creation and push consent), and both
+  languages. It also covers the no-commit gate: commit comes before Publish, an
+  empty repository shows the no-commits warning, and `/gh publish` offers the
+  first commit. The live proof needs a real agent turn and a user who answers yes:
+  a repository with no remote, one untracked `.env`, and permission to create a
+  private GitHub repository. Confirm that the scanner stops before
+  `gh repo create`, that the untracked file gets a `.gitignore` offer, that the
+  create and the push each ask separately, and that the pushed repository has no
+  finding. Do not create a real repository in CI.
 - **Worktree selection changed** → the suite covers the parser, the
   working-directory projection, the same-checkout and subdirectory cases, the
   watcher a follow needs, and the route's session/workspace split. The live proof

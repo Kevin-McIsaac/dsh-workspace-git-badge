@@ -96,8 +96,10 @@ const config = {
 	defaultBranchTtlMs: 60000,
 	/** fs-event burst collapse window */
 	debounceMs: 200,
-	/** backoff before re-attempting a failed watcher (or a missing .git) */
+	/** backoff before re-attempting a failed watcher */
 	watchRetryMs: 60000,
+	/** fallback .git check when a non-repository root watcher cannot run */
+	gitInitPollMs: 1000,
 	/**
 	 * Degraded-mode poll interval for a workspace whose watcher failed. Only used
 	 * where a real watcher could not be established or later errored — a healthy
@@ -584,6 +586,7 @@ function remoteToWebUrl(raw) {
 
 function parseStatusV2(out) {
 	let branch = "HEAD (detached)";
+	let unborn = false;
 	let upstream;
 	let ahead;
 	let behind;
@@ -595,7 +598,9 @@ function parseStatusV2(out) {
 	const unstagedNames = [];
 	const stagedNames = [];
 	for (const line of out.split("\n")) {
-		if (line.startsWith("# branch.head ")) branch = line.slice(14).trim();
+		if (line.startsWith("# branch.oid ")) {
+			if (line.slice(13).trim() === "(initial)") unborn = true;
+		} else if (line.startsWith("# branch.head ")) branch = line.slice(14).trim();
 		else if (line.startsWith("# branch.upstream ")) upstream = line.slice(18).trim();
 		else if (line.startsWith("# branch.ab ")) {
 			// no elision comma: element 0 IS "+ahead", element 1 is "-behind"
@@ -631,7 +636,7 @@ function parseStatusV2(out) {
 			if (name !== "") untrackedNames.push(name);
 		}
 	}
-	return { branch, upstream, ahead, behind, staged, unstaged, unmerged, untracked, untrackedNames, unstagedNames, stagedNames };
+	return { branch, unborn, upstream, ahead, behind, staged, unstaged, unmerged, untracked, untrackedNames, unstagedNames, stagedNames };
 }
 
 /** Parse a plain (unsigned) `log --format=%h%x09%s%x09%cr` body: hash, subject, relative time. */
@@ -881,6 +886,8 @@ function nextStepRules(info) {
 	const setupIssues = Array.isArray(info.setup?.issues) ? info.setup.issues : [];
 	const blockingSetup = setupIssues.find((issue) => issue.blocking === true) ?? null;
 	if (info.git !== true && blockingSetup === null) return null;
+	const noRemote = setupIssues.some((issue) => issue.code === "no-remote");
+	const unborn = info.unborn === true;
 	const unmerged = info.unmergedFiles || 0;
 	const plural = (n) => (n === 1 ? "" : "s");
 	const ahead = info.ahead || 0;
@@ -961,7 +968,7 @@ function nextStepRules(info) {
 	const upstreamBranch = upstreamSlash > 0 ? info.upstream.slice(upstreamSlash + 1) : void 0;
 	const upstreamNamesOtherBranch = typeof info.branch === "string" && info.branch !== ""
 		&& upstreamBranch !== void 0 && upstreamBranch !== info.branch;
-	if (info.upstream === void 0 && dirty > 0) {
+	if (!noRemote && !unborn && info.upstream === void 0 && dirty > 0) {
 		add("publish", "push", "no upstream configured", `publish ${info.branch} for the first time`, `git push -u origin ${info.branch}`, "push", "business", {
 			whyKey: "action.why.no-upstream",
 			whatKey: "action.what.publish-first",
@@ -1045,6 +1052,12 @@ function nextStepRules(info) {
 			whatKey: staged > 0 ? "action.what.commit-staged" : "action.what.commit-working"
 		});
 	}
+	if (unborn && dirty === 0) {
+		add("commit", null, "no commits yet — add a file to save", "add a file, then commit it", void 0, "commit", "warn", {
+			whyKey: "action.why.unborn",
+			whatKey: "action.what.unborn"
+		});
+	}
 	if (hasPr && pr.state === "failing") {
 		add("checks", `checks ${pr.number}`, `checks failing on #${pr.number}`, "watch the CI checks on pull request " + pr.number, `gh pr checks ${pr.number} --watch`, "fix CI", "error", {
 			whyKey: "action.why.checks",
@@ -1060,6 +1073,15 @@ function nextStepRules(info) {
 	// is not the default; `clean` last and flagged, because a destructive verb
 	// whose intent git status cannot reveal must never be suggested.
 	const standing = [];
+	if (noRemote && !unborn) {
+		standing.push({
+			args: "publish",
+			why: "this work exists only on this computer",
+			what: "publish the repository to GitHub",
+			whyKey: "action.why.no-remote",
+			whatKey: "action.what.publish-github"
+		});
+	}
 	if (blockingSetup === null && setupIssues.length > 0) {
 		standing.push({
 			args: "setup",
@@ -1161,15 +1183,23 @@ function nextActions(info) {
 	// The winning row rule supplies the token, its reason AND its severity, so the
 	// three can never describe different rules.
 	const rowRule = ranked.find((rule) => rule.token !== null && rule.token !== void 0) ?? null;
-	// NO rule fired: the checkout is clean and nothing local needs doing. The WORD
-	// says only what is known — "in sync" — and the COLOUR says whether work is
-	// still unmerged. `mainAhead` counts commits on this branch that its base does
-	// not have, so an amber disc means "clean, pushed, and not merged"; green means
-	// the branch is the default branch, or its work is already in the base. This is
-	// NOT a ranked rule and NOT a picker entry: no `/gh` verb covers it. A
+	// NO rule fired: the checkout is idle. With a remote the WORD says "in sync"
+	// and the COLOUR says whether work is still unmerged. `mainAhead` counts
+	// commits on this branch that its base does not have, so an amber disc means
+	// "clean, pushed, and not merged"; green means the branch is the default
+	// branch, or its work is already in the base. With NO remote the WORD says
+	// "publish" and the reason names the local-only risk. The idle verdict is not
+	// a ranked rule. The publish action itself is a standing option. A
 	// non-repository still returns null (see above).
 	const notMerged = info.mainAhead || 0;
-	const idle = notMerged > 0
+	const noRemote = (Array.isArray(info.setup?.issues) ? info.setup.issues : []).some((issue) => issue.code === "no-remote");
+	const unborn = info.unborn === true;
+	const publishable = noRemote && !unborn;
+	const idle = publishable
+		? { why: "this work exists only on this computer", whyKey: "row.why.no-remote", severity: "warn" }
+		: unborn
+		? { why: "no commits yet — add a file to save", whyKey: "action.why.unborn", severity: "warn" }
+		: notMerged > 0
 		? {
 			why: notMerged + " commit" + (notMerged === 1 ? "" : "s") + " not merged",
 			whyKey: notMerged === 1 ? "row.why.unmerged.one" : "row.why.unmerged.other",
@@ -1180,7 +1210,7 @@ function nextActions(info) {
 	return {
 		actions,
 		next: primary,
-		rowToken: rowRule?.token ?? "in sync",
+		rowToken: rowRule?.token ?? (publishable ? "publish" : "in sync"),
 		rowWhy: rowRule?.why ?? idle.why,
 		rowWhyKey: rowRule === null ? idle.whyKey : rowRule.whyKey,
 		rowWhyParams: rowRule === null ? idle.whyParams : rowRule.whyParams,
@@ -1395,6 +1425,9 @@ async function gitStatusUncached(dir, wantDetail, wantPr) {
 	const info = {
 		git: true,
 		branch: parsed.branch,
+		// True until the first commit exists. The publish action and the push
+		// rules wait for that commit.
+		unborn: parsed.unborn,
 		upstream: parsed.upstream,
 		dirty: dirtyFiles > 0,
 		changedFiles: parsed.staged + parsed.unstaged,
@@ -1579,7 +1612,7 @@ function closeStream(stream) {
  * whose watchers were never established, so every record shape is safe.
  */
 function closeWatchers(record) {
-	for (const watcher of [record.watcher, record.extra]) {
+	for (const watcher of [record.watcher, record.extra, record.gitInitWatcher]) {
 		if (watcher === null || watcher === void 0) continue;
 		try {
 			watcher.close();
@@ -1589,6 +1622,7 @@ function closeWatchers(record) {
 	}
 	record.watcher = null;
 	record.extra = null;
+	record.gitInitWatcher = null;
 }
 
 function unwatchWorkspace(key) {
@@ -1598,6 +1632,7 @@ function unwatchWorkspace(key) {
 	closeWatchers(record);
 	if (record.timer !== void 0) clearTimeout(record.timer);
 	if (record.poll !== void 0) clearInterval(record.poll);
+	if (record.gitInitPoll !== void 0) clearInterval(record.gitInitPoll);
 }
 
 /**
@@ -1696,6 +1731,12 @@ function outerGitDir(root) {
 function watchWorkspace(root, key, workspaceId) {
 	const existing = watchers.get(key);
 	if (existing !== void 0) {
+		// A non-repository workspace watches its root for .git, or keeps a timer
+		// when that watcher cannot run. Either path upgrades itself.
+		if (existing.gitInitWatcher !== void 0 || existing.gitInitPoll !== void 0) {
+			existing.workspaceId = workspaceId;
+			return;
+		}
 		// live watcher, or a failed attempt still inside its retry backoff
 		if (existing.watcher !== null || Date.now() - existing.failedAt < config.watchRetryMs) {
 			existing.workspaceId = workspaceId;
@@ -1706,12 +1747,49 @@ function watchWorkspace(root, key, workspaceId) {
 		if (existing.poll !== void 0) clearInterval(existing.poll);
 		watchers.delete(key);
 	}
-	// only git workspaces need a badge; a missing .git skips the watcher but
-	// retries on the normal backoff (cheap existsSync) so a later `git init`
-	// in the workspace is picked up. No poll here: a non-repository has nothing
-	// to report.
+	// A non-repository gets a non-recursive root watcher. It ignores every entry
+	// except .git, so `git init` upgrades the badge to the repository watcher at
+	// once. If fs.watch cannot run, a 1s .git check takes over.
 	if (!existsSync(join(root, ".git"))) {
-		watchers.set(key, { watcher: null, extra: null, failedAt: Date.now(), timer: void 0, workspaceId });
+		const record = { watcher: null, extra: null, failedAt: Date.now(), timer: void 0, workspaceId };
+		watchers.set(key, record);
+		const upgrade = () => {
+			if (watchers.get(key) !== record) return;
+			closeWatchers(record);
+			if (record.gitInitPoll !== void 0) clearInterval(record.gitInitPoll);
+			watchers.delete(key);
+			watchWorkspace(root, key, record.workspaceId);
+			notifyChange(key);
+		};
+		const useTimer = () => {
+			if (record.gitInitPoll !== void 0) return;
+			const tick = () => {
+				if (watchers.get(key) !== record) return;
+				if (!existsSync(join(root, ".git"))) return;
+				upgrade();
+			};
+			record.gitInitPoll = setInterval(tick, config.gitInitPollMs);
+			if (typeof record.gitInitPoll.unref === "function") record.gitInitPoll.unref();
+			tick();
+		};
+		try {
+			const gitInitWatcher = watch(root, { recursive: false }, (_eventType, filename) => {
+				if (filename !== null && filename !== void 0 && String(filename) !== ".git") return;
+				if (!existsSync(join(root, ".git"))) return;
+				upgrade();
+			});
+			gitInitWatcher.on("error", () => {
+				if (watchers.get(key) !== record) return;
+				closeWatchers(record);
+				useTimer();
+			});
+			record.gitInitWatcher = gitInitWatcher;
+		} catch {
+			record.gitInitWatcher = null;
+			useTimer();
+		}
+		// .git can appear between the first check and the watcher above.
+		if (existsSync(join(root, ".git"))) upgrade();
 		return;
 	}
 	// Both watchers share one debounce and one failure path. Either dying means
@@ -2229,7 +2307,9 @@ function readPackagedSkill() {
 			description,
 			source: "runtime",
 			...(meta.whenToUse === void 0 ? {} : { whenToUse: meta.whenToUse }),
-			content: body.replaceAll("{{SECRETS_SCAN}}", "node " + JSON.stringify(scanScript))
+			content: body
+				.replaceAll("{{SECRETS_SCAN_HISTORY}}", "node " + JSON.stringify(scanScript) + " --history")
+				.replaceAll("{{SECRETS_SCAN}}", "node " + JSON.stringify(scanScript))
 		};
 	} catch (error) {
 		console.error("[dsh-git-badge] packaged gh skill unavailable:", error);

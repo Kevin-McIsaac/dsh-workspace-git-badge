@@ -49,6 +49,17 @@ test("a change under the repository notifies the subscriber once", async (t) => 
 	assert.equal(seen[0].workspace, "ws-test");
 });
 
+test("a repository setup change under .git notifies subscribers", async (t) => {
+	const repo = await makeRepo(t);
+	await repo.commit("initial");
+	releaseWatchers(t);
+	const seen = spyOn(t);
+	watchWorkspace(repo.root, repo.root, "ws-setup");
+	await runGit(repo.root, ["remote", "add", "origin", "https://example.com/repo.git"]);
+	const hit = await waitFor(() => seen.length > 0);
+	assert.ok(hit, "a remote change under .git notifies");
+});
+
 test("a burst of writes collapses to a single notification (debounce)", async (t) => {
 	const repo = await makeRepo(t);
 	releaseWatchers(t);
@@ -73,25 +84,50 @@ test("unwatchWorkspace closes the watcher and stops notifications", async (t) =>
 	assert.equal(seen.length, 0);
 });
 
-test("a directory without .git is remembered as failed, then picked up after the backoff", async (t) => {
+test("a directory without .git watches its root, then upgrades to the repo watcher", async (t) => {
 	const dir = await makeTempDir(t, "dsh-git-badge-nogit-");
 	releaseWatchers(t);
-	const originalRetry = config.watchRetryMs;
-	t.after(() => {
-		config.watchRetryMs = originalRetry;
-	});
-	watchWorkspace(dir, dir);
-	const failed = watchers.get(dir);
-	assert.ok(failed, "expected the failed attempt to be remembered");
-	assert.equal(failed.watcher, null);
-	// still inside the backoff: no re-attempt even though .git now exists
+	const seen = spyOn(t);
+	watchWorkspace(dir, dir, "ws-nogit");
+	const record = watchers.get(dir);
+	assert.ok(record, "expected the non-repository to be remembered");
+	assert.equal(record.watcher, null);
+	assert.ok(record.gitInitWatcher !== null && record.gitInitWatcher !== void 0, "a root watcher waits for .git");
+	assert.equal(record.gitInitPoll, undefined, "no timer runs while the watcher is healthy");
 	await runGit(dir, ["init", "-b", "main"]);
-	watchWorkspace(dir, dir);
-	assert.equal(watchers.get(dir).watcher, null);
-	// backoff expired: the new repository is picked up
-	config.watchRetryMs = 0;
-	watchWorkspace(dir, dir);
-	assert.notEqual(watchers.get(dir).watcher, null);
+	const upgraded = await waitFor(() => watchers.get(dir)?.watcher !== null, { timeoutMs: 2000 });
+	assert.ok(upgraded, "the repository watcher takes over");
+	const noticed = await waitFor(() => seen.some((event) => event.workspace === "ws-nogit"));
+	assert.ok(noticed, "subscribers learn about the new repository");
+});
+
+test("a failed non-repository watcher falls back to the 1s .git check", async (t) => {
+	const dir = await makeTempDir(t, "dsh-git-badge-nogit-");
+	releaseWatchers(t);
+	const originalPoll = config.gitInitPollMs;
+	config.gitInitPollMs = 20;
+	t.after(() => {
+		config.gitInitPollMs = originalPoll;
+	});
+	watchWorkspace(dir, dir, "ws-nogit-fallback");
+	const record = watchers.get(dir);
+	assert.ok(record.gitInitWatcher !== null && record.gitInitWatcher !== void 0, "the root watcher starts healthy");
+	record.gitInitWatcher.emit("error", new Error("simulated watcher failure"));
+	assert.equal(record.gitInitWatcher, null, "the dead root watcher is dropped");
+	assert.ok(record.gitInitPoll !== undefined, "the .git check takes over");
+	await runGit(dir, ["init", "-b", "main"]);
+	const upgraded = await waitFor(() => watchers.get(dir)?.watcher !== null, { timeoutMs: 2000 });
+	assert.ok(upgraded, "the repository watcher takes over after the fallback");
+});
+
+test("a non-repository root watcher ignores entries other than .git", async (t) => {
+	const dir = await makeTempDir(t, "dsh-git-badge-nogit-");
+	releaseWatchers(t);
+	const seen = spyOn(t);
+	watchWorkspace(dir, dir, "ws-nogit-quiet");
+	writeFileSync(join(dir, "notes.txt"), "x\n");
+	await new Promise((resolve) => setTimeout(resolve, 400));
+	assert.equal(seen.length, 0, "a non-.git root entry does not notify");
 });
 
 test("syncWatchers adds registered workspaces and drops unregistered ones", async (t) => {
@@ -126,15 +162,16 @@ test("a healthy watcher starts no fallback poll", async (t) => {
 	assert.equal(record.poll, undefined, "an event-driven workspace must not poll");
 });
 
-test("a directory without .git is never polled", async (t) => {
+test("a directory without .git watches only its root entries", async (t) => {
 	const dir = await makeTempDir(t, "dsh-git-badge-nogit-");
 	releaseWatchers(t);
 	watchWorkspace(dir, dir, "ws-nogit");
 	const record = watchers.get(dir);
 	assert.ok(record);
 	assert.equal(record.watcher, null);
-	// a non-repository has nothing to report; the retry backoff covers it
-	assert.equal(record.poll, undefined);
+	assert.equal(record.poll, undefined, "no content poll runs");
+	assert.ok(record.gitInitWatcher !== null && record.gitInitWatcher !== void 0, "only a root watcher runs");
+	assert.equal(record.gitInitPoll, undefined, "and no timer runs");
 });
 
 test("a watcher that errors falls back to polling and still notifies", async (t) => {
