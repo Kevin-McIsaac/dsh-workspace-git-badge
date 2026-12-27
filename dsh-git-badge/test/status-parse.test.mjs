@@ -16,6 +16,7 @@ test("clean branch with upstream: branch, upstream and ahead/behind", () => {
 	].join("\n"));
 	assert.deepEqual(parsed, {
 		branch: "main",
+		unborn: false,
 		upstream: "origin/main",
 		ahead: 2,
 		behind: 3,
@@ -27,6 +28,12 @@ test("clean branch with upstream: branch, upstream and ahead/behind", () => {
 		unstagedNames: [],
 		stagedNames: []
 	});
+});
+
+test("an unborn branch is marked and keeps its branch name", () => {
+	const parsed = parseStatusV2("# branch.oid (initial)\n# branch.head main\n");
+	assert.equal(parsed.unborn, true);
+	assert.equal(parsed.branch, "main");
 });
 
 test("detached HEAD is labelled (detached)", () => {

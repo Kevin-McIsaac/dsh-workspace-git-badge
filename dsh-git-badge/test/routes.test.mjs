@@ -153,31 +153,33 @@ test("the action list rides only the pr=1 payload", async (t) => {
 	const row = JSON.parse((await get(routes, `?workspace=${WORKSPACE_ID}`)).text());
 	assert.equal(row.actions, void 0, "rows never pay for the picker's list");
 	assert.equal(typeof row.next?.args, "string", "the suggestion is available to every surface");
-	assert.equal(row.rowToken, "push", "and so is the row's token");
+	assert.equal(row.rowToken, "commit", "and so is the row's token");
 	assert.equal(row.rowSeverity, "business", "and the colour role that token paints with");
 	// the chip's request serves the list, and its verdict matches the row's
 	const chip = JSON.parse((await get(routes, `?workspace=${WORKSPACE_ID}&pr=1`)).text());
 	assert.ok(Array.isArray(chip.actions), "pr=1 carries the list");
 	assert.equal(chip.actions.at(-1).args, "clean", "including the flagged, untracked-only entry");
+	assert.ok(chip.actions.some((action) => action.args === "publish"), "including the standing first-publish action");
 	assert.deepEqual(chip.next, row.next, "one verdict, whichever surface asks");
 	assert.equal(chip.rowToken, row.rowToken, "and one row token");
 	assert.equal(chip.rowSeverity, row.rowSeverity, "and one severity");
 });
 
-test("rowToken rides every response, including the idle in-sync verdict", async (t) => {
+test("rowToken rides every response, including the no-remote publish verdict", async (t) => {
 	const { routes, repo } = await setup(t);
 	// the fixture starts clean and synced: no rule fires, so the row gets the IDLE
-	// verdict — an icon and a reason, but still no picker suggestion
+	// verdict — an icon and a reason, but still no picker suggestion. With no
+	// remote the idle verdict is the publish warning, not the in-sync disc.
 	const clean = JSON.parse((await get(routes, `?workspace=${WORKSPACE_ID}`)).text());
 	assert.equal(clean.next, void 0, "no suggestion");
-	assert.equal(clean.rowToken, "in sync", "the idle token");
-	assert.equal(clean.rowTokenWhy, "clean and matching the remote", "with its reason");
-	assert.equal(clean.rowSeverity, "success", "and the success colour role");
-	// a dirty tree is the simplest rule; no remote means it publishes first
+	assert.equal(clean.rowToken, "publish", "the no-remote idle token");
+	assert.equal(clean.rowTokenWhy, "this work exists only on this computer", "with its reason");
+	assert.equal(clean.rowSeverity, "warn", "and the warning colour role");
+	// a dirty tree is the simplest rule; the first publish stays a standing action
 	await repo.write("untracked.txt", "x\n");
 	const row = JSON.parse((await get(routes, `?workspace=${WORKSPACE_ID}`)).text());
 	assert.equal(typeof row.rowToken, "string", "the token rides the base response");
-	assert.equal(row.rowTokenWhy, "no upstream configured", "and so does the winning rule's reason");
+	assert.equal(row.rowTokenWhy, "work to commit: 1 untracked", "and so does the winning rule's reason");
 	assert.equal(row.rowSeverity, "business", "and the winning rule's colour role");
 	// and it is identical on the pr=1 payload, with actions still pr-only
 	const chip = JSON.parse((await get(routes, `?workspace=${WORKSPACE_ID}&pr=1`)).text());

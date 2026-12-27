@@ -10,14 +10,47 @@ npm. 0.6.0 is the first release recorded here.
 
 ## [Unreleased]
 
+### Added
+
+- **Safe first publish.** After the first commit, a repository with no remote now shows a `publish`
+  token, a warning in both hover cards ("this work exists only on this
+  computer"), and a clickable `/gh publish` action. The new `/gh publish` verb
+  scans every commit and the pending changes for secrets, reports paths and
+  rule names only, stops on a finding, suggests `.gitignore` entries for
+  untracked findings, asks for private or public visibility (private by
+  default), creates the GitHub repository, and asks again before the first
+  push. It is a standing option and never replaces the ranked next step.
+- **First commit before first publish.** The badge now hides `/gh publish` until
+  a commit exists. A repository with no commits shows a no-commits warning, and
+  an empty repository tells the user to add a file. `/gh publish` offers to make
+  the first commit after the pending secret scan and a yes.
+- **README when setup creates a repository.** `/gh setup` now adds `README.md`
+  to the `git init` approval when the repository root has no README. The file
+  starts with `# README` and then says "Repo initialised by
+  [dsh-workspace-git-badge](https://github.com/Kevin-McIsaac/dsh-workspace-git-badge)."
+  Setup does not commit the file. Any existing README, in any letter case and
+  with any extension, prevents the new file.
+
 ### Changed
 
+- **No remote no longer suggests a push.** A repository with no remote now uses
+  the publish warning and the `/gh publish` action. The ranked next step no
+  longer tells the user to run `git push -u origin <branch>` when no remote
+  exists.
 - **Plugin-owned chip hover controls.** The input chip's hover card and count
   tooltip are plugin-owned controls copied from the host behavior. The client
   no longer imports a Harness client package and requires only the baseline
   React modules. The chip glyph opens the card from the keyboard, and the
   next-step button stays inside the card. The Settings page chevron is a local
   icon.
+
+### Fixed
+
+- **Setup state refreshes quickly.** A non-repository workspace now watches its
+  root for `.git`, so `git init` replaces the setup chip at once. A 1s `.git`
+  check takes over if that watcher cannot run. Identity and remote changes
+  refresh through the repository watcher. The GitHub-login hint still uses the
+  normal 60s health cache.
 
 ## [0.25.0] - 2026-12-26
 

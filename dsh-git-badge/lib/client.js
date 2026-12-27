@@ -558,7 +558,7 @@ window.__ModuleLoader__.load({
 				"setup.why.no-remote": "this repository has no remote",
 				"setup.why.gh-missing": "the GitHub CLI is not installed",
 				"setup.why.gh-signed-out": "the GitHub CLI is not logged in",
-				"command.description": "git/gh actions for this checkout — push, pull, pr, commit, checks, setup, secrets"
+				"command.description": "git/gh actions for this checkout — push, publish, pull, pr, commit, checks, setup, secrets"
 			},
 			zh: {
 				"setup.action": "配置",
@@ -573,7 +573,7 @@ window.__ModuleLoader__.load({
 				"setup.why.no-remote": "此仓库没有远程仓库",
 				"setup.why.gh-missing": "未安装 GitHub CLI",
 				"setup.why.gh-signed-out": "GitHub CLI 未登录",
-				"command.description": "此工作区的 Git/GitHub 操作：推送、拉取、PR、提交、检查、配置、敏感信息"
+				"command.description": "此工作区的 Git/GitHub 操作：推送、发布、拉取、PR、提交、检查、配置、敏感信息"
 			}
 		};
 
@@ -592,6 +592,7 @@ window.__ModuleLoader__.load({
 				"token.pull": "pull",
 				"token.update": "update",
 				"token.push": "push",
+				"token.publish": "publish",
 				"token.merge": "merge",
 				"token.commit": "commit",
 				"token.review": "review",
@@ -601,6 +602,7 @@ window.__ModuleLoader__.load({
 											"action.aria": "git action: {action}",
 											"hover.trigger": "Show Git details for {action}",
 				"label.nextStep": "next step",
+				"label.publish": "publish",
 				"label.changes": "changes",
 				"label.operation": "operation",
 				"label.worktree": "worktree",
@@ -680,6 +682,8 @@ window.__ModuleLoader__.load({
 				"action.why.sync-diverged": "{ahead} ahead, {behind} behind — diverged",
 				"action.why.behind": "{n} behind {upstream}",
 				"action.why.no-upstream": "no upstream configured",
+				"action.why.no-remote": "this work exists only on this computer",
+				"action.why.unborn": "no commits yet — add a file to save",
 				"action.why.publish-other": "{n} ahead of {upstream} (tracks a different branch)",
 				"action.why.ahead": "{n} ahead of {upstream}",
 				"action.why.pr-conflict": "pull request {n} conflicts with its base",
@@ -700,6 +704,8 @@ window.__ModuleLoader__.load({
 				"action.what.sync": "rebase your commits onto upstream and push (asks before any force)",
 				"action.what.pull": "update this branch from upstream",
 				"action.what.publish-first": "publish {branch} for the first time",
+				"action.what.publish-github": "publish the repository to GitHub",
+				"action.what.unborn": "add a file, then commit it",
 				"action.what.publish-own": "publish {branch} under its own name and set its upstream",
 				"action.what.push": "push local commits to the remote",
 				"action.what.pr-conflict": "resolve the conflict on pull request {n}",
@@ -726,6 +732,7 @@ window.__ModuleLoader__.load({
 				"secret.rule.key-file": "key file",
 				"secret.rule.credentials-file": "credentials file",
 				"row.why.in-sync": "clean and matching the remote",
+				"row.why.no-remote": "this work exists only on this computer",
 				"row.why.unmerged.one": "1 commit not merged",
 				"row.why.unmerged.other": "{n} commits not merged",
 				"action.send": "Send /gh {args} to the agent",
@@ -744,6 +751,7 @@ window.__ModuleLoader__.load({
 				"token.pull": "拉取",
 				"token.update": "更新",
 				"token.push": "推送",
+				"token.publish": "发布",
 				"token.merge": "合并",
 				"token.commit": "提交",
 				"token.review": "审查",
@@ -753,6 +761,7 @@ window.__ModuleLoader__.load({
 											"action.aria": "Git 操作：{action}",
 											"hover.trigger": "显示 Git 详情：{action}",
 				"label.nextStep": "下一步",
+				"label.publish": "发布",
 				"label.changes": "改动",
 				"label.operation": "操作",
 				"label.worktree": "工作树",
@@ -832,6 +841,8 @@ window.__ModuleLoader__.load({
 				"action.why.sync-diverged": "领先 {ahead}，落后 {behind}，已分叉",
 				"action.why.behind": "落后 {upstream} {n} 个提交",
 				"action.why.no-upstream": "未配置上游分支",
+				"action.why.no-remote": "这些工作只保存在这台电脑上",
+				"action.why.unborn": "还没有提交 — 添加文件后保存",
 				"action.why.publish-other": "领先 {upstream} {n} 个提交（跟踪其他分支）",
 				"action.why.ahead": "领先 {upstream} {n} 个提交",
 				"action.why.pr-conflict": "拉取请求 {n} 与其基础分支冲突",
@@ -852,6 +863,8 @@ window.__ModuleLoader__.load({
 				"action.what.sync": "把你的提交变基到上游并推送（强制推送前会询问）",
 				"action.what.pull": "从上游更新此分支",
 				"action.what.publish-first": "首次发布 {branch}",
+				"action.what.publish-github": "将仓库发布到 GitHub",
+				"action.what.unborn": "添加文件，然后提交",
 				"action.what.publish-own": "以 {branch} 为名发布并设置上游",
 				"action.what.push": "把本地提交推送到远程",
 				"action.what.pr-conflict": "解决拉取请求 {n} 的冲突",
@@ -878,6 +891,7 @@ window.__ModuleLoader__.load({
 				"secret.rule.key-file": "密钥文件",
 				"secret.rule.credentials-file": "凭据文件",
 				"row.why.in-sync": "工作区干净并与远程一致",
+				"row.why.no-remote": "这些工作只保存在这台电脑上",
 				"row.why.unmerged.one": "{n} 个提交尚未合并",
 				"row.why.unmerged.other": "{n} 个提交尚未合并",
 				"action.send": "发送 /gh {args} 给助手",
@@ -923,9 +937,13 @@ window.__ModuleLoader__.load({
 			return setupIssueReason(issues.find((issue) => issue.blocking === true) ?? issues[0]);
 		}
 
-		/** The card's setup row: every issue, then the /gh setup hint. */
+		/** The card's setup row: every issue except no-remote, then the /gh setup hint. */
 		function setupCardValue(info) {
-			const issues = setupIssues(info).map(setupIssueReason).filter((reason) => typeof reason === "string" && reason !== "");
+			// `no-remote` has its own publish row with the warning and the action.
+			const issues = setupIssues(info)
+				.filter((issue) => issue.code !== "no-remote")
+				.map(setupIssueReason)
+				.filter((reason) => typeof reason === "string" && reason !== "");
 			if (issues.length === 0) return void 0;
 			issues.push(t("setup.hint"));
 			return issues.join(" \u00B7 ");
@@ -964,6 +982,7 @@ window.__ModuleLoader__.load({
 			pull: "token.pull",
 			update: "token.update",
 			push: "token.push",
+			publish: "token.publish",
 			merge: "token.merge",
 			commit: "token.commit",
 			review: "token.review",
@@ -1053,7 +1072,7 @@ window.__ModuleLoader__.load({
 		 * The click keeps the agent's approval flow. The status line is the visible
 		 * result of the send; the transcript and the badge carry the rest.
 		 */
-		function NextStepAction({ action, sessionId, useSessions }) {
+		function NextStepAction({ action, sessionId, useSessions, warning }) {
 			const [state, setState] = react.useState("idle");
 			const wasRunning = react.useRef(false);
 			const running = useSessionRunning(useSessions, sessionId);
@@ -1084,6 +1103,10 @@ window.__ModuleLoader__.load({
 				style: { color: "var(--dsw-alias-label-tertiary, #9ea7ad)", fontSize: "11px", lineHeight: "16px", overflowWrap: "anywhere" },
 				children: explanation
 			});
+			const warningNode = warning === void 0 || warning === null || warning === "" ? null : react_jsx_runtime.jsx("span", {
+				style: { color: "var(--dsw-alias-state-warn-primary, #d29922)", fontSize: "11px", lineHeight: "16px", overflowWrap: "anywhere" },
+				children: warning
+			});
 			const statusNode = statusText === null ? null : react_jsx_runtime.jsx("span", {
 				role: "status",
 				style: {
@@ -1101,6 +1124,7 @@ window.__ModuleLoader__.load({
 				return react_jsx_runtime.jsxs("span", {
 					style: stack,
 					children: [
+						warningNode,
 						react_jsx_runtime.jsx("span", { style: commandStyle, children: command }),
 						explanationNode
 					]
@@ -1110,6 +1134,7 @@ window.__ModuleLoader__.load({
 			return react_jsx_runtime.jsxs("span", {
 				style: stack,
 				children: [
+					warningNode,
 					react_jsx_runtime.jsx("button", {
 						type: "button",
 						disabled,
@@ -1129,6 +1154,24 @@ window.__ModuleLoader__.load({
 			const action = info?.next;
 			if (action === void 0 || action === null) return void 0;
 			return cardRow(t("label.nextStep"), react_jsx_runtime.jsx(NextStepAction, { action, sessionId, useSessions }));
+		}
+
+		/** The server's standing publish action, when this checkout has no remote. */
+		function publishAction(info) {
+			const actions = Array.isArray(info?.actions) ? info.actions : [];
+			return actions.find((action) => action !== null && typeof action === "object" && action.args === "publish");
+		}
+
+		/** The publish warning, with its click-to-act button, for both cards. */
+		function publishRow(info, sessionId, useSessions) {
+			const action = publishAction(info);
+			if (action === void 0) return void 0;
+			return cardRow(t("label.publish"), react_jsx_runtime.jsx(NextStepAction, {
+				action,
+				sessionId,
+				useSessions,
+				warning: actionWhy(action, info)
+			}));
 		}
 
 		/**
@@ -1502,8 +1545,8 @@ window.__ModuleLoader__.load({
 		};
 
 		/**
-		 * Action -> TEXT glyph. The SHAPE channel for the five tokens whose icon is a
-		 * character. The other six are DRAWN (see DRAWN_ICONS) and deliberately have
+		 * Action -> TEXT glyph. The SHAPE channel for the tokens whose icon is a
+		 * character. The drawn tokens (see DRAWN_ICONS) deliberately have
 		 * NO entry here: a leftover text fallback would be a second, unreachable
 		 * rendering of the same icon — and for `merge` it was exactly the check mark
 		 * the drawn Octicon replaced.
@@ -1534,10 +1577,12 @@ window.__ModuleLoader__.load({
 		 * Its ink is inset (about 16 of its 24 units), so at 16px it puts down
 		 * ~10.7px — the arrows' weight, which a 12px render would miss.
 		 *
-		 * The other five tokens stay text.
+		 * The remaining tokens stay text.
 		 */
 		const DRAWN_ICONS = {
 			push: { size: 12, viewBox: "0 0 12 12", shapes: [{ d: "M6 1 L10.6 6.6 H7.5 V11 H4.5 V6.6 H1.4 Z" }] },
+			// The first publish uses the push arrow: the direction is the same.
+			publish: { size: 12, viewBox: "0 0 12 12", shapes: [{ d: "M6 1 L10.6 6.6 H7.5 V11 H4.5 V6.6 H1.4 Z" }] },
 			pull: { size: 12, viewBox: "0 0 12 12", shapes: [{ d: "M6 11 L1.4 5.4 H4.5 V1 H7.5 V5.4 H10.6 Z" }] },
 			sync: {
 				size: 12,
@@ -1578,7 +1623,7 @@ window.__ModuleLoader__.load({
 		};
 
 		/**
-		 * The icon NODE: a drawn shape for the six drawn tokens, a text glyph for the
+		 * The icon NODE: a drawn shape for the drawn tokens, a text glyph for the
 		 * rest. The parent span carries the accessible name, so the drawing is
 		 * decoration (`aria-hidden`).
 		 */
@@ -1824,6 +1869,8 @@ window.__ModuleLoader__.load({
 			if (header !== void 0) rows.push(header);
 			const next = nextStepRow(info, sessionId, useSessions);
 			if (next !== void 0) rows.push(next);
+			const publish = publishRow(info, sessionId, useSessions);
+			if (publish !== void 0) rows.push(publish);
 			add(t("label.secrets"), secretFindingsNode(info));
 			add(t("setup.label"), setupCardValue(info));
 			if (info.git === true) {
@@ -2198,6 +2245,8 @@ window.__ModuleLoader__.load({
 				const next = nextStepRow(data, sessionId, useSessions);
 				if (next !== void 0) rows.push(next);
 			}
+			const publish = publishRow(data, sessionId, useSessions);
+			if (publish !== void 0) rows.push(publish);
 			add(t("label.secrets"), secretFindingsNode(data));
 			// Setup health is shown for a repository and for a folder that is not a
 			// repository yet. The latter has no branch or counts to add below.

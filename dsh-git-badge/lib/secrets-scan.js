@@ -1,12 +1,16 @@
 #!/usr/bin/env node
-import { scanSecrets } from "./secrets.js";
+import { scanHistorySecrets, scanSecrets } from "./secrets.js";
 
 try {
-	const { findings, total } = await scanSecrets(process.cwd());
+	const history = process.argv.includes("--history");
+	const { findings, total } = history
+		? await scanHistorySecrets(process.cwd())
+		: await scanSecrets(process.cwd());
+	const scope = history ? "commit history" : "pending changes";
 	if (findings.length === 0) {
-		console.log("No possible secrets in pending changes.");
+		console.log("No possible secrets in " + scope + ".");
 	} else {
-		console.log("Possible secrets in pending changes (" + total + "):");
+		console.log("Possible secrets in " + scope + " (" + total + "):");
 		for (const finding of findings) console.log("- " + finding.path + " — " + finding.rule);
 		process.exitCode = 1;
 	}

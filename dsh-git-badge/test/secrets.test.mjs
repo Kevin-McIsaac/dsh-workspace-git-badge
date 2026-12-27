@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { gitStatus, nextActions } from "../lib/index.js";
-import { scanSecrets } from "../lib/secrets.js";
+import { scanHistorySecrets, scanSecrets } from "../lib/secrets.js";
 import { makeRepo } from "../test-support/repo.mjs";
 
 const NL = String.fromCharCode(10);
@@ -155,5 +155,76 @@ test("the skill script reports findings and exits 1 without the value", async (t
 	assert.equal(run.status, 1);
 	assert.equal(run.stdout.includes(".env — env-file"), true);
 	assert.equal(run.stdout.includes(".env — github-token"), true);
+	assert.equal(run.stdout.includes(gh), false, "the script never prints the value");
+});
+
+test("the history scanner finds secrets in old commits, even after the file is deleted", async (t) => {
+	const repo = await makeRepo(t);
+	const gh = ghToken();
+	await repo.commit("base");
+	await repo.write("old.txt", gh + NL);
+	await repo.commit("leak");
+	await repo.unlink("old.txt");
+	await repo.commit("remove the file", {});
+	assert.deepEqual((await scanSecrets(repo.root)).findings, [], "pending changes are clean");
+	const result = await scanHistorySecrets(repo.root);
+	assert.ok(pairs(result).includes("old.txt:github-token"), "the old blob is still found");
+	assert.equal(JSON.stringify(result).includes(gh), false, "secret values are not returned");
+	assert.equal(result.total, result.findings.length);
+});
+
+test("the history scanner checks every ref and sensitive historical file names", async (t) => {
+	const repo = await makeRepo(t);
+	await repo.commit("base");
+	await repo.git(["checkout", "-b", "other"]);
+	await repo.write("branch-secret.txt", ghToken() + NL);
+	await repo.commit("branch leak");
+	await repo.git(["checkout", "main"]);
+	await repo.write(".env", "SAFE_VALUE=1" + NL);
+	await repo.commit("env file");
+	await repo.unlink(".env");
+	await repo.commit("remove env", {});
+	const found = pairs(await scanHistorySecrets(repo.root));
+	assert.ok(found.includes("branch-secret.txt:github-token"), "a non-checked-out branch is scanned");
+	assert.ok(found.includes(".env:env-file"), "a sensitive name in history is reported");
+});
+
+test("the history scanner skips templates and binary history", async (t) => {
+	const repo = await makeRepo(t);
+	await repo.commit("base");
+	const gh = ghToken();
+	await repo.write(".env.example", gh + NL);
+	await repo.write("blob.dat", Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(gh + NL)]));
+	await repo.commit("template and binary");
+	assert.deepEqual((await scanHistorySecrets(repo.root)).findings, []);
+});
+
+test("the history scanner reports a sensitive name even for a large blob", async (t) => {
+	const repo = await makeRepo(t);
+	await repo.commit("base");
+	await repo.write(".env", "x".repeat(1024 * 1024 + 16));
+	await repo.commit("large env file");
+	assert.ok(pairs(await scanHistorySecrets(repo.root)).includes(".env:env-file"));
+});
+
+test("the history scanner answers clean for a repository with no commits", async (t) => {
+	const repo = await makeRepo(t);
+	const result = await scanHistorySecrets(repo.root);
+	assert.deepEqual(result.findings, []);
+	assert.equal(result.total, 0);
+});
+
+test("the scanner script's --history mode reports history findings without the value", async (t) => {
+	const repo = await makeRepo(t);
+	const gh = ghToken();
+	await repo.commit("base");
+	await repo.write("old.txt", gh + NL);
+	await repo.commit("leak");
+	await repo.unlink("old.txt");
+	await repo.commit("remove", {});
+	const run = spawnSync(process.execPath, [SCAN_SCRIPT, "--history"], { cwd: repo.root, encoding: "utf8" });
+	assert.equal(run.status, 1);
+	assert.match(run.stdout, /Possible secrets in commit history/);
+	assert.ok(run.stdout.includes("old.txt — github-token"));
 	assert.equal(run.stdout.includes(gh), false, "the script never prints the value");
 });
