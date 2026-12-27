@@ -238,7 +238,9 @@ the checkout and the pull request rides upstream's own
 - **Client half changed** → `npm test` covers the rendering rules (glyph and
   severity colour, the trailing glyph, row/chip composition, the hover card's contents, and
   the PR token); a browser refresh is then only needed to see it live. After
-  bundle-graph changes, restart first (see above).
+  bundle-graph changes, restart first (see above). The chip's branch card and
+  count tooltip are plugin-owned; the suite checks that the bundle requires only
+  baseline browser modules.
 - **Order settings page changed** → `npm test` covers the Config schema, the
   live value read, and the form write. In the Web UI, open **Settings → Git
   Badge**, move one category, and confirm the save. The page also appears on
@@ -262,6 +264,14 @@ the checkout and the pull request rides upstream's own
   the sessions service present: the transcript shows `/gh <args>` and the card
   shows the send state. To check Chinese, set the DSH language and reopen the
   card.
+- **Hover controls changed** → the suite checks that the bundle requires only
+  baseline browser modules, that the plugin uses only alias theme tokens, that
+  the branch HoverCard and count Tooltip are present, and that the card bodies
+  render. The React stub does not run the plugin's placement or pointer code.
+  Verify open, portal, the 200ms gap, resize and scroll tracking, viewport
+  clamping, and the keyboard path in a browser on a clean profile. The keyboard
+  path is: focus the chip glyph, Tab reaches the next-step button, and Escape
+  closes the card and returns focus to the glyph.
 - **Secret warning changed** → the suite covers the pending-change scanner, the
   high-confidence rules, the `.gitignore` behavior, the commit suppression, the
   `/gh secrets` action, the key glyph, both hover cards, and both languages. The

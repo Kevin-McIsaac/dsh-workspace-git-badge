@@ -2,7 +2,8 @@
  * Client-half test scaffolding.
  *
  * `lib/client.js` is a browser bundle: it registers itself with
- * `window.__ModuleLoader__` and takes react + react/jsx-runtime from the host.
+ * `window.__ModuleLoader__` and takes react, react/jsx-runtime and react-dom
+ * from the host.
  * This module loads those exact bytes with a stub loader, so the suite covers
  * the client half with no browser, no DSH and no network.
  *
@@ -28,6 +29,12 @@ export function expand(node) {
 	if (node === null || node === void 0) return node;
 	if (Array.isArray(node)) return node.map(expand);
 	if (typeof node === "object" && node.props !== void 0) {
+		const hoverKind = typeof node.type === "function" ? node.type.__dshGitBadgeTestKind : void 0;
+		if (hoverKind !== void 0) {
+			const props = { ...node.props };
+			if (props.children !== void 0) props.children = expand(props.children);
+			return { ...node, type: hoverKind, props };
+		}
 		if (typeof node.type === "function") return expand(node.type(node.props));
 		return { ...node, props: { ...node.props, children: expand(node.props.children) } };
 	}
@@ -118,9 +125,6 @@ export const sessionsWithRunning = (running) => (select) => select({ byId: { "s-
  * by slot name.
  *
  * Options:
- *  - `tooltip: true` seeds a `Tooltip` stub into the primitives module, so the
- *    hover-card path can be exercised. Default false: the real shell is NOT
- *    assumed to provide it, so the default render covers the no-Tooltip fallback.
  *  - `hover: true` makes the chip's `hovered` boolean state initialise true, which
  *    is how the card's extra fields are reached — the suite has no real pointer
  *    and no re-render, so hover is chosen at render time instead.
@@ -128,7 +132,7 @@ export const sessionsWithRunning = (running) => (select) => select({ byId: { "s-
  *    Pass `{ result: { ok: false, error } }` to model a refused prompt. Every
  *    prompt call is recorded in `prompts`.
  */
-export function createClient({ tooltip = false, hover = false, settings = void 0, locale = void 0, sessions = void 0 } = {}) {
+export function createClient({ hover = false, settings = void 0, locale = void 0, sessions = void 0 } = {}) {
 	const source = readFileSync(CLIENT, "utf8");
 	const injected = { data: void 0, detail: void 0 };
 	const configState = settings === void 0 ? void 0 : {
@@ -185,6 +189,7 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 	// `useGitStatus` was given no target at all.
 	const requests = [];
 	let captured = null;
+	const required = [];
 	const element = (type, props) => ({ type, props });
 	const react = {
 		useState: (initial) => {
@@ -213,15 +218,11 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 		useLayoutEffect: () => {}
 	};
 	const jsxRuntime = { jsx: element, jsxs: element, Fragment: "Fragment" };
-	const primitives = tooltip
-		? {
-			Tooltip: (...args) => element("Tooltip", args[0]),
-			HoverCard: (props) => element("HoverCard", props)
-		}
-		: {};
+	const reactDom = { createPortal: (node) => node };
 	const fakeRequire = (id) => {
+		required.push(id);
 		if (id === "react/jsx-runtime") return jsxRuntime;
-		if (id === "@deepseek-ai/dsh-client-ui-primitives") return primitives;
+		if (id === "react-dom") return reactDom;
 		return react;
 	};
 	new Function("window", "require", source)(
@@ -247,6 +248,11 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 	let client;
 	capture(() => {
 		client = captured.factory(fakeRequire);
+		const markHover = (fn, kind) => {
+			if (typeof fn === "function") fn.__dshGitBadgeTestKind = kind;
+		};
+		markHover(client.__internals.Tooltip, "Tooltip");
+		markHover(client.__internals.HoverCard, "HoverCard");
 		const disposers = [];
 		const slots = {
 			inject: (_name, callback) => callback(),
@@ -302,6 +308,8 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 	return {
 		/** Test-only exports from the bundle: the request contract, not the DOM. */
 		internals: client.__internals,
+		/** Every module id the bundle required, in order. */
+		required,
 		/** Every slot the bundle registered, so a test can assert the seats. */
 		slots: Object.keys(registered),
 		/** The settings page, when the fake host supplied configForms. */
@@ -333,7 +341,7 @@ export function createClient({ tooltip = false, hover = false, settings = void 0
 			feed(data, detail);
 			return capture(() => expand(registered["conversation.input.left"]({ sessionId: "s-1", ...props })));
 		},
-		/** The chip BEFORE expansion, so a test can see the Tooltip wrapper itself. */
+		/** The chip BEFORE expansion, so a test can see the hover wrappers themselves. */
 		rawChip(data, detail, props = {}) {
 			feed(data, detail);
 			return capture(() => registered["conversation.input.left"]({ sessionId: "s-1", ...props }));

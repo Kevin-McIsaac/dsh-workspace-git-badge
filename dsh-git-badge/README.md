@@ -3,8 +3,8 @@
 Git status badges for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness):
 
 - **Input-row chip** — `✚ main ↑0 ↓2 ✎3` next to the access picker, showing the git state of the workspace the current conversation is attached to. The leading glyph is the action the node half picked; with no action the chip starts at the branch name. Works on every install.
-- **Hover card** — rest a pointer on the chip for what won't fit: the file breakdown (`✎3` split into staged / unstaged / untracked), the last ten commits, and the stash. Fetched only on hover, so the everyday badge pays nothing for it. Works on every install.
-- **Click-to-act** — the next step is clickable in both hover cards. It sends the `/gh` action to the agent as a message, so the agent keeps its approval flow, and shows `Sending…`, `Sent to the agent`, `Agent is running…`, `Agent finished` or `Could not send`.
+- **Hover card** — rest a pointer on the chip for what won't fit: the file breakdown (`✎3` split into staged / unstaged / untracked), the last ten commits, and the stash. Fetched only on hover, so the everyday badge pays nothing for it. The card and count tooltip are plugin-owned controls. Works on every install.
+- **Click-to-act** — the next step is clickable in both hover cards. It sends the `/gh` action to the agent as a message, so the agent keeps its approval flow, and shows `Sending…`, `Sent to the agent`, `Agent is running…`, `Agent finished` or `Could not send`. The chip glyph opens the card from the keyboard.
 - **PR / CI token** — `✚ main ↑0 ↓2 PR#142 ✓` when the branch has a GitHub pull request, read through your own `gh` CLI (the plugin never handles a credential). The token **links to the PR** — it opens in a new tab, and underlines when you hover or focus it. Invisible when `gh` cannot answer: not installed, not logged in, no GitHub remote, offline or rate-limited all render the unchanged chip, and a token with no URL to link to stays plain text.
 - **Worktree-aware** — a session can enter a linked `git worktree` or another repository. DSH records the session's working directory (`working_directory` commits the change), and the badge describes **that checkout** — its branch, counts and PR/CI token (`chore/global-skills-tiering ↑0 ↓2 PR#391 ✓` rather than `main`). A compact full-colour tree between the branch name and the sync suffix marks a linked worktree; the hover card names the tree in a `worktree` row and adds an `own checkout` row with the workspace's own directory, so the main checkout's branch and dirty state stay one hover away. The projection is a host fact, so no registration file, TTL or worktree guess is involved. A projection change pushes a refresh over SSE, so the chip follows within about one second. A workspace-targeted row always reports the checkout the registry owns.
 - **Setup and health** — a folder that is not a git repository yet, a `git` that cannot run, a missing `user.name`/`user.email`, a missing remote, or a missing or logged-out `gh` now appears on the badge and its hover cards. A blocking setup issue (no repository, missing `git`, missing identity) leads the action; a missing remote or GitHub login stays a hint. `/gh setup` fixes one item at a time and asks before each change. All badge labels, explanations, and Settings page text are available in English and Chinese.
@@ -37,6 +37,8 @@ step. The `/gh` skill is registered at runtime, not copied into your home.
 Both surfaces ride upstream seats: the status icon on
 `sidebar.session.row.trailing` (the icon strip after the time label, hidden
 while the row is hovered), the hover card on `sidebar.session.row.hover`.
+The chip's branch hover card and count tooltip are plugin-owned controls; the
+plugin loads no Harness client package as a module for them.
 
 ## Changelog
 

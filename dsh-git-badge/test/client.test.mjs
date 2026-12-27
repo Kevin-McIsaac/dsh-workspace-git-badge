@@ -174,7 +174,7 @@ test("the chip still carries the branch, operation token and counts", () => {
 test("the base arrows ride the branch's hover and link; the file count does not", () => {
 	// hover: true makes the harness serve the lazy detail payload, which is where
 	// compareUrl lives
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	// compareUrl rides the lazy detail payload, so it is the second argument
 	const base = { ...WORKTREE, mainAhead: 1, mainBehind: 2, changedFiles: 3 };
 	const chip = client.chip(base, {
@@ -358,8 +358,10 @@ test("RowTokenGlyph renders the token as one icon with the token colour and name
 test("the chip icon uses the same size and colour rule as the row icon", () => {
 	const client = createClient();
 	for (const token of ["push", "commit"]) {
-		const icon = elements(client.chip(withToken(token)))
-			.find((el) => el.props?.["aria-label"] === "git action: " + token);
+		const button = elements(client.chip(withToken(token)))
+			.find((el) => el.type === "button" && el.props.className === "dsh-git-badge-glyph-button");
+		assert.ok(button !== void 0, `${token}: the chip draws a trigger button`);
+		const icon = elements(button).find((el) => el.props?.style?.fontSize === "13px");
 		assert.ok(icon !== void 0, `${token}: the chip draws an icon`);
 		assert.equal(icon.props.style.fontSize, "13px", `${token}: the same text size`);
 		assert.match(icon.props.style.color, new RegExp(`state-${SEVERITY[token]}-primary`), `${token}: the severity colour`);
@@ -475,7 +477,7 @@ test("the chip card and the row card render the SAME action sentence", () => {
 	// sentence, whichever card renders it. The chip card shows it as a heading
 	// (actionHeader) and the row card as an action row (actionRow); both call the
 	// same actionRow producer, so byte equality must hold.
-	const client = createClient({ tooltip: true });
+	const client = createClient();
 	const info = {
 		...MAIN,
 		rowToken: "push", rowSeverity: "business",
@@ -483,7 +485,7 @@ test("the chip card and the row card render the SAME action sentence", () => {
 		next: { args: "push", why: "no upstream configured", what: "publish feat/x for the first time", primary: true }
 	};
 	const tooltip = elements(expand(client.rawChip(info))).find((element) => element.type === "Tooltip");
-	assert.ok(tooltip !== void 0, "the chip card is wrapped in the Tooltip primitive");
+	assert.ok(tooltip !== void 0, "the chip card is wrapped in the plugin-owned Tooltip");
 	const body = expand(tooltip.props.label());
 	const chipHeader = elements(body).find((element) => element.props?.style?.fontWeight === 600);
 	const rowHeader = elements(client.rowDetail(info)).find((element) => element.props?.style?.fontWeight === 600);

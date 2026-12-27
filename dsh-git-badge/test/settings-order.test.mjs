@@ -114,6 +114,9 @@ test("the order page registers on settings.section and saves through configForms
 	assert.deepEqual(client.settings.served, ["git-badge"], "the page waits for the Host to serve that entry");
 	const before = client.section();
 	assert.match(text(before), /resume a paused merge\/rebase/, "the English help text is rendered");
+	const header = elements(before).find((element) => element.type === "button" && typeof element.props["aria-label"] === "string" && element.props["aria-label"].startsWith("Collapse:"));
+	assert.ok(header !== void 0, "the collapse control is rendered");
+	assert.ok(elements(header).some((element) => element.type === "svg"), "the collapse control uses a local chevron icon");
 	const down = elements(before).find((element) => element.type === "button" && element.props["aria-label"] === "Move down operation");
 	assert.ok(down, "the page renders the first category with a move-down button");
 	down.props.onClick();

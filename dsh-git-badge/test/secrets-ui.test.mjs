@@ -63,11 +63,14 @@ test("the chip and row show the secret token and key glyph", () => {
 	assert.equal(cell.props["aria-label"], "git action: secret");
 	assert.ok(children(cell).some((child) => child.type === "svg"), "the key glyph is drawn");
 	const chip = client.chip(SECRET_INFO, SECRET_INFO);
-	assert.ok(elements(chip).find((element) => element.props?.["aria-label"] === "git action: secret"), "the chip leads with the key glyph");
+	const chipButton = elements(chip).find((element) => element.type === "button" && element.props.className === "dsh-git-badge-glyph-button");
+	assert.ok(chipButton, "the chip leads with the key glyph trigger");
+	assert.equal(chipButton.props["aria-label"], "Show Git details for secret");
+	assert.ok(elements(chipButton).some((element) => element.type === "svg"), "the chip draws the key glyph");
 });
 
 test("both hover cards show the secrets row and send /gh secrets", async () => {
-	const client = createClient({ tooltip: true, hover: true, sessions: true });
+	const client = createClient({ hover: true, sessions: true });
 	const row = client.rowDetail(SECRET_INFO, { useSessions: sessionsWithRunning(false) });
 	const rowSecrets = rows(row).find((entry) => entry.label === "secrets");
 	assert.ok(rowSecrets);
@@ -92,7 +95,7 @@ test("both hover cards show the secrets row and send /gh secrets", async () => {
 });
 
 test("the secret card speaks Chinese and covers every rule label", async () => {
-	const client = createClient({ locale: "zh", tooltip: true, hover: true, sessions: true });
+	const client = createClient({ locale: "zh", hover: true, sessions: true });
 	const cell = client.rowToken(SECRET_INFO);
 	assert.equal(cell.props["aria-label"], "Git 操作：敏感信息");
 	const row = client.rowDetail(ALL_INFO, { useSessions: sessionsWithRunning(false) });
@@ -109,7 +112,7 @@ test("the secret card speaks Chinese and covers every rule label", async () => {
 });
 
 test("the secret card covers every English rule label", () => {
-	const client = createClient({ tooltip: true, hover: true });
+	const client = createClient({ hover: true });
 	const row = client.rowDetail(ALL_INFO, { useSessions: sessionsWithRunning(false) });
 	const secrets = rows(row).find((entry) => entry.label === "secrets");
 	assert.ok(secrets);
