@@ -16,6 +16,8 @@ filesystem paths appear in the images.
    a drawing of it.
 4. Crop to the input chip and to the sidebar session rows. The relative times
    in the sidebar are live UI output and change when the screenshots are retaken.
+   The PNGs are 2x captures. The README sets explicit `width` values to show them
+   at natural UI size: 340px for the chip and 288px for the sidebar.
 
 | File | Shows |
 |---|---|
@@ -24,7 +26,7 @@ filesystem paths appear in the images.
 
 ## Updating them
 
-1. Keep the filename and the alt text in the README; replace the PNG in place.
+1. Keep the filename, width, and alt text in the README; replace the PNG in place.
    Nothing else needs editing unless the shown state changes.
 2. Capture the dark theme, which is what the READMEs reference. A light variant
    is a `*-light.png` sibling plus a `<picture>` element in the README.
